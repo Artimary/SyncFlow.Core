@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "2GCYaWek2Fg=",
+  "dgSpecHash": "NDhl6Wf052E=",
   "success": true,
-  "projectFilePath": "C:\\Users\\ap-ip\\OneDrive\\Рабочий стол\\ITMO\\НИР\\2\\SyncFlow Notes\\NotesApi\\NotesApi.csproj",
+  "projectFilePath": "C:\\Users\\ap-ip\\OneDrive\\Documents\\ITMO\\НИР\\3\\SyncFlow Notes\\NotesApi\\NotesApi.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\ap-ip\\.nuget\\packages\\humanizer.core\\2.14.1\\humanizer.core.2.14.1.nupkg.sha512",
     "C:\\Users\\ap-ip\\.nuget\\packages\\microsoft.aspnetcore.openapi\\9.0.6\\microsoft.aspnetcore.openapi.9.0.6.nupkg.sha512",

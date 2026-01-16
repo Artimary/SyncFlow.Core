@@ -1,38 +1,35 @@
 {
   "format": 1,
   "restore": {
-    "C:\\Users\\ap-ip\\OneDrive\\Рабочий стол\\ITMO\\НИР\\2\\SyncFlow Notes\\NotesApi\\NotesApi.csproj": {}
+    "C:\\Users\\ap-ip\\OneDrive\\Documents\\ITMO\\НИР\\3\\SyncFlow Notes\\NotesApi\\NotesApi.csproj": {}
   },
   "projects": {
-    "C:\\Users\\ap-ip\\OneDrive\\Рабочий стол\\ITMO\\НИР\\2\\SyncFlow Notes\\NotesApi\\NotesApi.csproj": {
+    "C:\\Users\\ap-ip\\OneDrive\\Documents\\ITMO\\НИР\\3\\SyncFlow Notes\\NotesApi\\NotesApi.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\ap-ip\\OneDrive\\Рабочий стол\\ITMO\\НИР\\2\\SyncFlow Notes\\NotesApi\\NotesApi.csproj",
+        "projectUniqueName": "C:\\Users\\ap-ip\\OneDrive\\Documents\\ITMO\\НИР\\3\\SyncFlow Notes\\NotesApi\\NotesApi.csproj",
         "projectName": "NotesApi",
-        "projectPath": "C:\\Users\\ap-ip\\OneDrive\\Рабочий стол\\ITMO\\НИР\\2\\SyncFlow Notes\\NotesApi\\NotesApi.csproj",
+        "projectPath": "C:\\Users\\ap-ip\\OneDrive\\Documents\\ITMO\\НИР\\3\\SyncFlow Notes\\NotesApi\\NotesApi.csproj",
         "packagesPath": "C:\\Users\\ap-ip\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\ap-ip\\OneDrive\\Рабочий стол\\ITMO\\НИР\\2\\SyncFlow Notes\\NotesApi\\obj\\",
+        "outputPath": "C:\\Users\\ap-ip\\OneDrive\\Documents\\ITMO\\НИР\\3\\SyncFlow Notes\\NotesApi\\obj\\",
         "projectStyle": "PackageReference",
-        "fallbackFolders": [
-          "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
-        ],
         "configFilePaths": [
-          "C:\\Users\\ap-ip\\AppData\\Roaming\\NuGet\\NuGet.Config",
-          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
-          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
+          "C:\\Users\\ap-ip\\AppData\\Roaming\\NuGet\\NuGet.Config"
         ],
         "originalTargetFrameworks": [
           "net9.0"
         ],
         "sources": {
-          "C:\\Program Files (x86)\\Microsoft SDKs\\NuGetPackages\\": {},
-          "C:\\Program Files\\dotnet\\library-packs": {},
           "https://api.nuget.org/v3/index.json": {}
         },
         "frameworks": {
           "net9.0": {
             "targetAlias": "net9.0",
-            "projectReferences": {}
+            "projectReferences": {
+              "C:\\Users\\ap-ip\\OneDrive\\Documents\\ITMO\\НИР\\3\\SyncFlow Notes\\SyncFlow.Core\\SyncFlow.Core.csproj": {
+                "projectPath": "C:\\Users\\ap-ip\\OneDrive\\Documents\\ITMO\\НИР\\3\\SyncFlow Notes\\SyncFlow.Core\\SyncFlow.Core.csproj"
+              }
+            }
           }
         },
         "warningProperties": {
@@ -89,7 +86,66 @@
               "privateAssets": "all"
             }
           },
-          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\9.0.301/PortableRuntimeIdentifierGraph.json"
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\9.0.304/PortableRuntimeIdentifierGraph.json"
+        }
+      }
+    },
+    "C:\\Users\\ap-ip\\OneDrive\\Documents\\ITMO\\НИР\\3\\SyncFlow Notes\\SyncFlow.Core\\SyncFlow.Core.csproj": {
+      "version": "1.0.0",
+      "restore": {
+        "projectUniqueName": "C:\\Users\\ap-ip\\OneDrive\\Documents\\ITMO\\НИР\\3\\SyncFlow Notes\\SyncFlow.Core\\SyncFlow.Core.csproj",
+        "projectName": "SyncFlow.Core",
+        "projectPath": "C:\\Users\\ap-ip\\OneDrive\\Documents\\ITMO\\НИР\\3\\SyncFlow Notes\\SyncFlow.Core\\SyncFlow.Core.csproj",
+        "packagesPath": "C:\\Users\\ap-ip\\.nuget\\packages\\",
+        "outputPath": "C:\\Users\\ap-ip\\OneDrive\\Documents\\ITMO\\НИР\\3\\SyncFlow Notes\\SyncFlow.Core\\obj\\",
+        "projectStyle": "PackageReference",
+        "configFilePaths": [
+          "C:\\Users\\ap-ip\\AppData\\Roaming\\NuGet\\NuGet.Config"
+        ],
+        "originalTargetFrameworks": [
+          "net9.0"
+        ],
+        "sources": {
+          "https://api.nuget.org/v3/index.json": {}
+        },
+        "frameworks": {
+          "net9.0": {
+            "targetAlias": "net9.0",
+            "projectReferences": {}
+          }
+        },
+        "warningProperties": {
+          "warnAsError": [
+            "NU1605"
+          ]
+        },
+        "restoreAuditProperties": {
+          "enableAudit": "true",
+          "auditLevel": "low",
+          "auditMode": "direct"
+        },
+        "SdkAnalysisLevel": "9.0.300"
+      },
+      "frameworks": {
+        "net9.0": {
+          "targetAlias": "net9.0",
+          "imports": [
+            "net461",
+            "net462",
+            "net47",
+            "net471",
+            "net472",
+            "net48",
+            "net481"
+          ],
+          "assetTargetFallback": true,
+          "warn": true,
+          "frameworkReferences": {
+            "Microsoft.NETCore.App": {
+              "privateAssets": "all"
+            }
+          },
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\9.0.304/PortableRuntimeIdentifierGraph.json"
         }
       }
     }
