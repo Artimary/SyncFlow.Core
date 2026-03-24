@@ -2,9 +2,9 @@ using SyncFlow.Core.Models;
 
 namespace SyncFlow.Core.Abstractions
 {
-    public interface IConflictResolver
+    public interface IConflictResolver<T> where T : SyncEntity
     {
-        ConflictResolutionResult Resolve(SyncEntity local, SyncEntity remote);
+        T Resolve(T? local, T incoming);
     }
 
     public enum ResolutionDecision

@@ -1,30 +1,51 @@
 using System;
-using System.Collections.Generic;
 
 namespace SyncFlow.Core.Models
 {
+    /// <summary>
+    /// Представляет операцию изменения данных (FR-3 из отчета)
+    /// </summary>
     public class ChangeOperation
     {
-        // Идентификатор операции (для идемпотентности)
-        public Guid OperationId { get; set; } = Guid.NewGuid();
+        /// <summary>
+        /// Уникальный идентификатор операции (для идемпотентности)
+        /// </summary>
+        public Guid OperationId { get; set; }
 
-        // Сущность и тип операции
+        /// <summary>
+        /// ID измененной сущности
+        /// </summary>
         public Guid EntityId { get; set; }
+
+        /// <summary>
+        /// Тип сущности (например, "Note")
+        /// </summary>
         public string EntityType { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Тип операции
+        /// </summary>
         public OperationType Type { get; set; }
 
-        // Версия сущности на момент операции
+        /// <summary>
+        /// ID агента, создавшего изменение
+        /// </summary>
+        public string AgentId { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Время создания операции
+        /// </summary>
+        public DateTime Timestamp { get; set; }
+
+        /// <summary>
+        /// Версия сущности на момент операции
+        /// </summary>
         public long EntityVersion { get; set; }
 
-        // Источник и время
-        public string SourceAgentId { get; set; } = string.Empty;
-        public DateTimeOffset Timestamp { get; set; } = DateTimeOffset.UtcNow;
-
-        // Полезная нагрузка — snapshot в JSON
-        public string PayloadJson { get; set; } = string.Empty;
-
-        // Для mesh: отмечаем, кому уже доставлено
-        public HashSet<string> DeliveredToAgents { get; set; } = new();
+        /// <summary>
+        /// JSON-представление сущности
+        /// </summary>
+        public string Payload { get; set; } = string.Empty;
     }
 
     public enum OperationType

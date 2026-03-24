@@ -15,35 +15,23 @@ namespace NotesApi.Controllers
             _noteService = noteService;
         }
 
-        // Создать новую заметку
         [HttpPost]
-        public async Task<ActionResult<Note>> CreateNote([FromBody] NoteCreateDto dto)
+        public async Task<ActionResult<Note>> CreateNote([FromBody] CreateNoteRequest request)
         {
-            var note = new Note
-            {
-                Title = dto.Title,
-                Content = dto.Content
-            };
-
-            var createdNote = await _noteService.CreateNoteAsync(note);
-            return CreatedAtAction(nameof(GetNote), new { id = createdNote.Id }, createdNote);
+            var note = await _noteService.CreateNoteAsync(request.Title, request.Content);
+            return CreatedAtAction(nameof(GetNote), new { id = note.Id }, note);
         }
 
-        // Обновить существующую заметку
         [HttpPut("{id}")]
-        public async Task<ActionResult<Note>> UpdateNote(Guid id, [FromBody] NoteUpdateDto dto)
+        public async Task<ActionResult<Note>> UpdateNote(Guid id, [FromBody] UpdateNoteRequest request)
         {
-            var note = new Note
-            {
-                Title = dto.Title,
-                Content = dto.Content
-            };
+            var note = await _noteService.UpdateNoteAsync(id, request.Title, request.Content);
+            if (note == null)
+                return NotFound();
 
-            var updatedNote = await _noteService.UpdateNoteAsync(id, note);
-            return updatedNote != null ? Ok(updatedNote) : NotFound();
+            return Ok(note);
         }
 
-        // Получить список всех заметок
         [HttpGet]
         public async Task<ActionResult<IEnumerable<Note>>> GetAllNotes()
         {
@@ -51,39 +39,34 @@ namespace NotesApi.Controllers
             return Ok(notes);
         }
 
-        // Получить конкретную заметку
         [HttpGet("{id}")]
         public async Task<ActionResult<Note>> GetNote(Guid id)
         {
-            var note = await _noteService.GetNoteByIdAsync(id);
-            return note != null ? Ok(note) : NotFound();
+            var note = await _noteService.GetNoteAsync(id);
+            if (note == null)
+                return NotFound();
+
+            return Ok(note);
         }
 
-        // Удалить заметку (мягкое удаление)
         [HttpDelete("{id}")]
-        public async Task<IActionResult> DeleteNote(Guid id)
+        public async Task<ActionResult> DeleteNote(Guid id)
         {
             var result = await _noteService.DeleteNoteAsync(id);
-            return result ? NoContent() : NotFound();
-        }
+            if (!result)
+                return NotFound();
 
-        // Получить историю версий заметки
-        [HttpGet("{id}/history")]
-        public async Task<ActionResult<IEnumerable<NoteVersion>>> GetNoteHistory(Guid id)
-        {
-            var history = await _noteService.GetNoteHistoryAsync(id);
-            return Ok(history);
+            return NoContent();
         }
     }
 
-    // DTO классы
-    public class NoteCreateDto
+    public class CreateNoteRequest
     {
         public string Title { get; set; } = string.Empty;
         public string Content { get; set; } = string.Empty;
     }
 
-    public class NoteUpdateDto
+    public class UpdateNoteRequest
     {
         public string Title { get; set; } = string.Empty;
         public string Content { get; set; } = string.Empty;

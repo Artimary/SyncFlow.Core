@@ -1,41 +1,47 @@
 using Microsoft.EntityFrameworkCore;
 using NotesApi.Data;
 using NotesApi.Models;
-using System.Text.Json;
 using SyncFlow.Core.ChangeTracking;
 using SyncFlow.Core.Models;
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace NotesApi.Services
 {
     public interface INoteService
     {
-        Task<Note> CreateNoteAsync(Note note);
-        Task<Note> UpdateNoteAsync(Guid id, Note updatedNote);
+        Task<Note> CreateNoteAsync(string title, string content);
+        Task<Note?> GetNoteAsync(Guid id);
         Task<IEnumerable<Note>> GetAllNotesAsync();
-        Task<Note> GetNoteByIdAsync(Guid id);
+        Task<Note?> UpdateNoteAsync(Guid id, string title, string content);
         Task<bool> DeleteNoteAsync(Guid id);
-        Task<IEnumerable<NoteVersion>> GetNoteHistoryAsync(Guid id);
-        Task<IEnumerable<Note>> GetChangesSinceAsync(DateTime lastSync);
     }
-
 
     public class NoteService : INoteService
     {
         private readonly AppDbContext _context;
-        private readonly ILogger<NoteService> _logger;
-
         private readonly ChangeTracker<Note> _changeTracker;
 
-        public NoteService(AppDbContext context, ILogger<NoteService> logger)
+        public NoteService(AppDbContext context, ChangeTracker<Note> changeTracker)
         {
             _context = context;
-            _logger = logger;
+            _changeTracker = changeTracker;
         }
 
-        public async Task<Note> CreateNoteAsync(Note note)
+        public async Task<Note> CreateNoteAsync(string title, string content)
         {
-            note.CreatedAt = DateTime.UtcNow;
-            note.UpdatedAt = DateTime.UtcNow;
+            var note = new Note
+            {
+                Id = Guid.NewGuid(),
+                Title = title,
+                Content = content,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow,
+                Version = 1,
+                LastModified = DateTime.UtcNow,
+                IsDeleted = false
+            };
 
             _context.Notes.Add(note);
             await _context.SaveChangesAsync();
@@ -45,87 +51,51 @@ namespace NotesApi.Services
             return note;
         }
 
-        public async Task<Note> UpdateNoteAsync(Guid id, Note updatedNote)
+        public async Task<Note?> GetNoteAsync(Guid id)
         {
-            var existingNote = await _context.Notes.FindAsync(id);
-            if (existingNote == null) return null;
-
-            // Сохраняем текущую версию
-            await SaveVersionAsync(existingNote);
-
-            // Обновляем запись
-            existingNote.Title = updatedNote.Title;
-            existingNote.Content = updatedNote.Content;
-            existingNote.UpdatedAt = DateTime.UtcNow;
-            existingNote.Version++;
-
-            await _changeTracker.TrackOperationAsync(existingNote, OperationType.Update);
-
-            await _context.SaveChangesAsync();
-            return existingNote;
+            return await _context.Notes
+                .FirstOrDefaultAsync(n => n.Id == id && !n.IsDeleted);
         }
 
         public async Task<IEnumerable<Note>> GetAllNotesAsync()
         {
             return await _context.Notes
                 .Where(n => !n.IsDeleted)
-                .OrderByDescending(n => n.UpdatedAt)
                 .ToListAsync();
         }
 
-        public async Task<Note> GetNoteByIdAsync(Guid id)
+        public async Task<Note?> UpdateNoteAsync(Guid id, string title, string content)
         {
-            return await _context.Notes
-                .FirstOrDefaultAsync(n => n.Id == id && !n.IsDeleted);
+            var note = await _context.Notes.FirstOrDefaultAsync(n => n.Id == id);
+            if (note == null || note.IsDeleted) return null;
+
+            note.Title = title;
+            note.Content = content;
+            note.UpdatedAt = DateTime.UtcNow;
+            note.Version++;
+            note.LastModified = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync();
+
+            await _changeTracker.TrackOperationAsync(note, OperationType.Update);
+
+            return note;
         }
 
         public async Task<bool> DeleteNoteAsync(Guid id)
         {
-            var note = await _context.Notes.FindAsync(id);
+            var note = await _context.Notes.FirstOrDefaultAsync(n => n.Id == id);
             if (note == null) return false;
 
-            // Мягкое удаление
             note.IsDeleted = true;
-            note.UpdatedAt = DateTime.UtcNow;
-            await SaveVersionAsync(note); // Сохраняем версию с пометкой удаления
+            note.Version++;
+            note.LastModified = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
+
+            await _changeTracker.TrackOperationAsync(note, OperationType.Delete);
+
             return true;
-        }
-
-        public async Task<IEnumerable<Note>> GetChangesSinceAsync(DateTime lastSync)
-        {
-            return await _context.Notes
-                .Where(n => n.UpdatedAt > lastSync && !n.IsDeleted)
-                .ToListAsync();
-        }
-
-        public async Task<IEnumerable<NoteVersion>> GetNoteHistoryAsync(Guid id)
-        {
-            return await _context.NoteVersions
-                .Where(v => v.NoteId == id)
-                .OrderByDescending(v => v.CreatedAt)
-                .ToListAsync();
-        }
-
-        private async Task SaveVersionAsync(Note note)
-        {
-            try
-            {
-                var version = new NoteVersion
-                {
-                    NoteId = note.Id,
-                    Data = JsonSerializer.Serialize(note),
-                    CreatedAt = DateTime.UtcNow
-                };
-
-                _context.NoteVersions.Add(version);
-                await _context.SaveChangesAsync();
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error saving note version for NoteId: {NoteId}", note.Id);
-            }
         }
     }
 }

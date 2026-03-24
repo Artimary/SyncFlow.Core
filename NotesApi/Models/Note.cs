@@ -1,26 +1,30 @@
-using System.ComponentModel.DataAnnotations;
-using System.ComponentModel.DataAnnotations.Schema;
+using SyncFlow.Core.Models;
 
 namespace NotesApi.Models
 {
-    public class Note
+    /// <summary>
+    /// Модель заметки, наследующая синхронизируемые поля
+    /// </summary>
+    public class Note : SyncEntity
     {
-        [Key]
-        [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
-        public Guid Id { get; set; }
-
-        [Required]
-        [StringLength(100)]
+        /// <summary>
+        /// Заголовок заметки
+        /// </summary>
         public string Title { get; set; } = string.Empty;
 
-        [Required]
+        /// <summary>
+        /// Содержимое заметки
+        /// </summary>
         public string Content { get; set; } = string.Empty;
 
-        [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
-        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        /// <summary>
+        /// Дата создания
+        /// </summary>
+        public DateTime CreatedAt { get; set; }
 
-        [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
-        public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
-        public bool IsDeleted { get; set; } = false; // Для мягкого удаления
+        /// <summary>
+        /// Дата последнего обновления
+        /// </summary>
+        public DateTime UpdatedAt { get; set; }
     }
 }

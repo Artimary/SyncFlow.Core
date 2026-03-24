@@ -6,11 +6,8 @@ namespace NotesApi.Models
     {
         public Guid Id { get; set; }
         public Guid NoteId { get; set; }
-
-        [Column(TypeName = "jsonb")]
-        public string Data { get; set; }  // JSON-снимок
-
-        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public string Data { get; set; } = string.Empty; // Инициализируем пустой строкой
+        public DateTime CreatedAt { get; set; }
 
         // Навигационное свойство
         public Note? Note { get; set; }

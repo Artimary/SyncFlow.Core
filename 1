@@ -1,0 +1,132 @@
+@startuml sync-flow-code
+' Директива для смешивания C4 и UML классов
+allowmixing
+
+!include <C4/C4_Component>
+
+
+' LAYOUT_LEFT_RIGHT()      ' для C4-элементов
+' left to right direction  ' для UML-части
+skinparam nodesep 60
+skinparam ranksep 80
+scale max 3600 width
+scale max 500 height
+
+
+' title Code - SyncFlow Core Architecture
+
+' Контейнер библиотеки SyncFlow.Core
+Container_Boundary(sync_core, "Core") {
+
+    ' --- Interfaces ---
+
+    interface "ISyncTransport" as ITrans {
+        + SendBatchAsync(ChangeBatch batch)
+        + GetChangesAsync(SyncCursor cursor)
+    }
+
+    interface "IConflictResolver" as IResolver {
+        + Resolve(SyncEntity local, SyncEntity remote) : ResolutionResult
+    }
+
+    interface "IDataProvider" as IData {
+        + GetEntityAsync(Guid id)
+        + SaveEntityAsync(SyncEntity entity)
+        + DeleteEntityAsync(Guid id)
+    }
+    
+    ' interface "IChangeLogStore" as ILogStore {
+    '     + SaveChange(ChangeOperation op)
+    '     + GetPendingChanges(long sinceVersion)
+    ' }
+
+    ' --- Classes ---
+
+    class "SyncEngine" as Engine {
+        - _transport: ISyncTransport
+        - _provider: IDataProvider
+        - _resolver: IConflictResolver
+        + SyncAsync()
+        + ProcessIncomingBatch(ChangeBatch batch)
+    }
+
+    class "ChangeTracker" as Tracker {
+        - _logStore: IChangeLogStore
+        + TrackChange(SyncEntity entity, ChangeType type)
+        + GetBatchForSync() : ChangeBatch
+    }
+
+    class "LWWConflictResolver" as LWW {
+        ' Last Write Wins
+        + Resolve(SyncEntity local, SyncEntity remote)
+    }
+
+    class "HttpTransport" as HttpTrans {
+        - _httpClient: HttpClient
+        + SendBatchAsync(ChangeBatch batch)
+    }
+    
+
+
+    ' --- Models (Entities) ---
+
+    class "SyncEntity" as EntityModel {
+        + Guid Id
+        + long Version
+        + long Timestamp
+        + string PayloadJson
+        + bool IsDeleted
+    }
+    
+    class "ChangeBatch" as BatchModel {
+        + Guid BatchId
+        + List<ChangeOperation> Changes
+        + SyncCursor Cursor
+    }
+
+    ' --- Relationships (Implementation) ---
+    ITrans <|-- HttpTrans
+    IResolver <|-- LWW
+    ' ILogStore <|-- FileStore
+
+    ' --- Interactions ---
+    
+    ' SyncEngine orchestrates the flow
+    Engine --> ITrans : "отправляет/получает изменения"
+    Engine --> IData : "применяет обновления"
+    Engine --> IResolver : "разрешает конфликты"
+    
+    ' Conflict Resolver strategy
+    LWW .> EntityModel : "сравнивает метки времени"
+    
+    ' Change Tracking flow
+    ' Tracker --> ILogStore : "сохраняет историю"
+    Tracker ..> BatchModel : "формирует пакет изменений"
+    
+    ' Connection between Engine and Tracker is usually via data or interface
+    Engine ..> Tracker : "запрашивает ожидающие изменения"
+    
+    ' Models usage
+    IData .> EntityModel : "управляет сущностями"
+    ITrans ..> BatchModel : "передаёт пакет изменений"
+}
+
+' --- External Systems (Context) ---
+
+Container(ui_layer, "UI / App Layer")
+ContainerDb(storage_layer, "Storage Layer", "SQL / SQLite / JSON")
+Container(network_node, "Remote Node", "Agent", "Another device or server")
+
+' --- External Relationships ---
+
+ui_layer --> Tracker : "вызов методов сохранения/отслеживания"
+ui_layer --> Engine : "запускает синхронизацию"
+
+' Data Provider abstracts the actual storage
+IData --> storage_layer : "чтение/запись"
+' FileStore --> storage_layer : "дописывает журнал"
+
+' Network communication
+HttpTrans --> network_node : "обмен по HTTP/REST"
+
+@enduml

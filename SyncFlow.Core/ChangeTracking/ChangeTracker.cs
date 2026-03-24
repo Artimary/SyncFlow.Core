@@ -6,6 +6,9 @@ using System.Threading.Tasks;
 
 namespace SyncFlow.Core.ChangeTracking
 {
+    /// <summary>
+    /// Механизм отслеживания изменений (компонент C из отчета)
+    /// </summary>
     public class ChangeTracker<T> where T : SyncEntity
     {
         private readonly IChangeLogStore _changeLogStore;
@@ -17,17 +20,14 @@ namespace SyncFlow.Core.ChangeTracking
             _agentId = agentId;
         }
 
-        // Этот метод вызывается бизнес-логикой (NoteService) при изменении данных
         public async Task TrackOperationAsync(T entity, OperationType type)
         {
-            // 1. Формируем "снэпшот" данных для отправки
             var payload = JsonSerializer.Serialize(entity);
 
-            // 2. Создаем операцию изменения (FR-3)
             var operation = new ChangeOperation
             {
-                OperationId = Guid.NewGuid(), // Уникальный ID для идемпотентности (FR-6)
-                EntityId = entity.Id,         // Global ID (FR-1)
+                OperationId = Guid.NewGuid(),
+                EntityId = entity.Id,
                 EntityType = typeof(T).Name,
                 Type = type,
                 AgentId = _agentId,
@@ -36,8 +36,7 @@ namespace SyncFlow.Core.ChangeTracking
                 Payload = payload
             };
 
-            // 3. Сохраняем в журнал (независимо от основной БД)
-            await _changeLogStore.SaveOperationAsync(operation);
+            await _changeLogStore.AppendAsync(operation);
         }
     }
 }

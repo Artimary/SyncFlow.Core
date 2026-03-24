@@ -2,29 +2,29 @@ using System;
 
 namespace SyncFlow.Core.Models
 {
+    /// <summary>
+    /// Базовая модель синхронизируемой сущности (FR-1 из отчета)
+    /// </summary>
     public abstract class SyncEntity
     {
-        // Глобальный идентификатор сущности (одинаков на всех агентах)
-        public Guid GlobalId { get; set; }
+        /// <summary>
+        /// Глобальный идентификатор (одинаковый на всех агентах)
+        /// </summary>
+        public Guid Id { get; set; }
 
-        // Версия сущности (монотонно возрастает при каждом изменении)
+        /// <summary>
+        /// Версия для разрешения конфликтов
+        /// </summary>
         public long Version { get; set; }
 
-        // Метаданные последнего изменения
-        public DateTimeOffset LastModified { get; set; }
-        public string LastModifiedByAgentId { get; set; } = string.Empty;
+        /// <summary>
+        /// Время последнего изменения
+        /// </summary>
+        public DateTime LastModified { get; set; }
 
-        // Мягкое удаление (tombstone)
+        /// <summary>
+        /// Флаг мягкого удаления
+        /// </summary>
         public bool IsDeleted { get; set; }
-
-        // Статус для синхронизации
-        public SyncStatus Status { get; set; } = SyncStatus.Pending;
-    }
-
-    public enum SyncStatus
-    {
-        Pending,
-        Synced,
-        Conflict
     }
 }

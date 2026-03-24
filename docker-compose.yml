@@ -1,17 +1,17 @@
-version: "3"
 
 services:
-  db:
-    image: postgres:17
-    container_name: notes-db
+  # База данных для Agent 1
+  db1:
+    image: postgres:16-alpine
+    container_name: notes-db1
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: your_strong_password
-      POSTGRES_DB: notesdb
+      POSTGRES_DB: notesdb1
     ports:
-      - "5440:5432"
+      - "5441:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data1:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -20,25 +20,125 @@ services:
     networks:
       - notes-network
 
-  api:
-    build:
-      context: ./NotesApi
-      dockerfile: Dockerfile
-    container_name: notes-api
-    depends_on:
-      db:
-        condition: service_healthy
-    ports:
-      - "5000:8080"
+  # База данных для Agent 2
+  db2:
+    image: postgres:16-alpine
+    container_name: notes-db2
     environment:
-      ASPNETCORE_URLS: "http://+:8080"
-      ASPNETCORE_ENVIRONMENT: Development
-      ConnectionStrings__DefaultConnection: "Host=db;Port=5432;Database=notesdb;Username=postgres;Password=your_strong_password;"
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: your_strong_password
+      POSTGRES_DB: notesdb2
+    ports:
+      - "5442:5432"
+    volumes:
+      - postgres_data2:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
     networks:
       - notes-network
 
+  # База данных для Agent 3
+  db3:
+    image: postgres:16-alpine
+    container_name: notes-db3
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: your_strong_password
+      POSTGRES_DB: notesdb3
+    ports:
+      - "5443:5432"
+    volumes:
+      - postgres_data3:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - notes-network
+
+  # Agent 1
+  agent1:
+    build:
+      context: .
+      dockerfile: NotesApi/Dockerfile
+    container_name: notes-agent1
+    depends_on:
+      db1:
+        condition: service_healthy
+    ports:
+      - "5001:8080"
+    environment:
+      ASPNETCORE_URLS: "http://+:8080"
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: "Host=db1;Port=5432;Database=notesdb1;Username=postgres;Password=your_strong_password;"
+      SyncFlow__AgentId: "agent-1"
+      SyncFlow__Peers__0: "http://agent2:8080"
+      SyncFlow__Peers__1: "http://agent3:8080"
+    volumes:
+      - agent1_sync:/app/SyncData
+    networks:
+      - notes-network
+    restart: on-failure
+
+  # Agent 2
+  agent2:
+    build:
+      context: .
+      dockerfile: NotesApi/Dockerfile
+    container_name: notes-agent2
+    depends_on:
+      db2:
+        condition: service_healthy
+    ports:
+      - "5002:8080"
+    environment:
+      ASPNETCORE_URLS: "http://+:8080"
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: "Host=db2;Port=5432;Database=notesdb2;Username=postgres;Password=your_strong_password;"
+      SyncFlow__AgentId: "agent-2"
+      SyncFlow__Peers__0: "http://agent1:8080"
+      SyncFlow__Peers__1: "http://agent3:8080"
+    volumes:
+      - agent2_sync:/app/SyncData
+    networks:
+      - notes-network
+    restart: on-failure
+
+  # Agent 3
+  agent3:
+    build:
+      context: .
+      dockerfile: NotesApi/Dockerfile
+    container_name: notes-agent3
+    depends_on:
+      db3:
+        condition: service_healthy
+    ports:
+      - "5003:8080"
+    environment:
+      ASPNETCORE_URLS: "http://+:8080"
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: "Host=db3;Port=5432;Database=notesdb3;Username=postgres;Password=your_strong_password;"
+      SyncFlow__AgentId: "agent-3"
+      SyncFlow__Peers__0: "http://agent1:8080"
+      SyncFlow__Peers__1: "http://agent2:8080"
+    volumes:
+      - agent3_sync:/app/SyncData
+    networks:
+      - notes-network
+    restart: on-failure
+
 volumes:
-  postgres_data:
+  postgres_data1:
+  postgres_data2:
+  postgres_data3:
+  agent1_sync:
+  agent2_sync:
+  agent3_sync:
 
 networks:
   notes-network:

@@ -7,7 +7,7 @@ namespace SyncFlow.Core.Abstractions
     // Абстракция транспорта (HTTP/gRPC/etc.)
     public interface ISyncTransport
     {
-        Task SendAsync(string targetAgentId, ChangeBatch batch, CancellationToken ct = default);
-        Task<ChangeBatch?> ReceiveAsync(string fromAgentId, CancellationToken ct = default);
+        Task<ChangeBatch?> PullAsync(Uri peerBaseUri, DateTime? since, CancellationToken ct = default);
+        Task<bool> PushAsync(Uri peerBaseUri, ChangeBatch batch, CancellationToken ct = default);
     }
 }
