@@ -1,16 +1,25 @@
 using SyncFlow.Core.Abstractions;
 using SyncFlow.Core.Models;
 
-namespace SyncFlow.Core.ConflictResolution
+namespace SyncFlow.Core.ConflictResolution;
+
+public class LWWConflictResolver : IConflictResolver<SyncEntity>
 {
-    public class LWWConflictResolver<T> : IConflictResolver<T> where T : SyncEntity
+    public SyncEntity Resolve(SyncEntity? local, SyncEntity incoming)
     {
-        public T Resolve(T? local, T incoming)
+        // Если локальной версии нет, входящая побеждает (это новая запись)
+        if (local is null)
         {
-            if (local == null) return incoming;
-            if (incoming.LastModified > local.LastModified) return incoming;
-            if (incoming.LastModified == local.LastModified && incoming.Version > local.Version) return incoming;
-            return local;
+            return incoming;
         }
+
+        // Если временные метки равны, используем ID для детерминизма
+        if (incoming.UpdatedAt == local.UpdatedAt)
+        {
+            return incoming.Id.CompareTo(local.Id) > 0 ? incoming : local;
+        }
+
+        // Побеждает версия с более поздней датой обновления (Last Write Wins)
+        return incoming.UpdatedAt > local.UpdatedAt ? incoming : local;
     }
 }

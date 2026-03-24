@@ -1,42 +1,33 @@
 using SyncFlow.Core.Abstractions;
 using SyncFlow.Core.Models;
-using System;
-using System.Text.Json;
-using System.Threading.Tasks;
 
-namespace SyncFlow.Core.ChangeTracking
+namespace SyncFlow.Core.ChangeTracking;
+
+public class ChangeTracker
 {
-    /// <summary>
-    /// Механизм отслеживания изменений (компонент C из отчета)
-    /// </summary>
-    public class ChangeTracker<T> where T : SyncEntity
+    private readonly IChangeLogStore _changeLogStore;
+
+    public ChangeTracker(IChangeLogStore changeLogStore)
     {
-        private readonly IChangeLogStore _changeLogStore;
-        private readonly string _agentId;
+        _changeLogStore = changeLogStore;
+    }
 
-        public ChangeTracker(IChangeLogStore changeLogStore, string agentId)
+    public async Task TrackChangeAsync(SyncEntity entity, ChangeOperation operation)
+    {
+        // Учитываем операцию удаления в состоянии сущности
+        var entityState = entity with 
+        { 
+            IsDeleted = (operation == ChangeOperation.Delete),
+            UpdatedAt = DateTime.UtcNow 
+        };
+
+        var batch = new ChangeBatch
         {
-            _changeLogStore = changeLogStore;
-            _agentId = agentId;
-        }
+            Id = Guid.NewGuid(),
+            Timestamp = DateTime.UtcNow,
+            Changes = new List<SyncEntity> { entityState }
+        };
 
-        public async Task TrackOperationAsync(T entity, OperationType type)
-        {
-            var payload = JsonSerializer.Serialize(entity);
-
-            var operation = new ChangeOperation
-            {
-                OperationId = Guid.NewGuid(),
-                EntityId = entity.Id,
-                EntityType = typeof(T).Name,
-                Type = type,
-                AgentId = _agentId,
-                Timestamp = DateTime.UtcNow,
-                EntityVersion = entity.Version,
-                Payload = payload
-            };
-
-            await _changeLogStore.AppendAsync(operation);
-        }
+        await _changeLogStore.SaveBatchAsync(batch);
     }
 }

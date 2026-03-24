@@ -1,112 +1,76 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
 using SyncFlow.Core.Abstractions;
 using SyncFlow.Core.Models;
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Text.Json;
-using System.Threading;
-using System.Threading.Tasks;
 
-namespace SyncFlow.Core.Providers
+namespace SyncFlow.Core.Providers;
+
+public class FileChangeLogStore : IChangeLogStore
 {
-    public class FileChangeLogStore : IChangeLogStore
+    private readonly string _filePath;
+    private List<ChangeBatch> _batches = new();
+
+    // key: remoteAgentId
+    private readonly ConcurrentDictionary<string, SyncCursor> _cursors = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<Guid, bool> _appliedBatchIds = new();
+
+    public FileChangeLogStore(string filePath)
     {
-        private readonly string _changeLogPath;
-        private readonly string _cursorsPath;
-        private readonly string _appliedOpsPath;
-        private readonly string _deliveryPath;
+        _filePath = filePath;
 
-        public FileChangeLogStore(string basePath)
+        if (File.Exists(_filePath))
         {
-            var directory = Path.GetDirectoryName(basePath) ?? Directory.GetCurrentDirectory();
-            Directory.CreateDirectory(directory);
-
-            _changeLogPath = Path.Combine(directory, "changes.ndjson");
-            _cursorsPath = Path.Combine(directory, "cursors.json");
-            _appliedOpsPath = Path.Combine(directory, "applied.txt");
-            _deliveryPath = Path.Combine(directory, "delivered.ndjson");
-        }
-
-        public async Task AppendAsync(ChangeOperation operation, CancellationToken cancellationToken = default)
-        {
-            var json = JsonSerializer.Serialize(operation);
-            await File.AppendAllLinesAsync(_changeLogPath, new[] { json }, cancellationToken);
-        }
-
-        public async Task<IEnumerable<ChangeOperation>> GetChangesSinceAsync(SyncCursor cursor, int limit = 100, CancellationToken cancellationToken = default)
-        {
-            if (!File.Exists(_changeLogPath))
-                return Enumerable.Empty<ChangeOperation>();
-
-            var operations = new List<ChangeOperation>();
-
-            foreach (var line in await File.ReadAllLinesAsync(_changeLogPath, cancellationToken))
+            var json = File.ReadAllText(_filePath);
+            if (!string.IsNullOrWhiteSpace(json))
             {
-                if (string.IsNullOrWhiteSpace(line)) continue;
-
-                try
-                {
-                    var op = JsonSerializer.Deserialize<ChangeOperation>(line);
-                    if (op != null && op.Timestamp > cursor.LastSyncTime)
-                    {
-                        operations.Add(op);
-                        if (operations.Count >= limit) break;
-                    }
-                }
-                catch
-                {
-                    // Игнорируем поврежденные строки
-                }
+                _batches = JsonSerializer.Deserialize<List<ChangeBatch>>(json) ?? new List<ChangeBatch>();
+                foreach (var b in _batches)
+                    _appliedBatchIds.TryAdd(b.Id, true);
             }
-
-            return operations;
         }
+    }
 
-        public async Task<SyncCursor?> GetCursorAsync(string agentId, CancellationToken cancellationToken = default)
-        {
-            if (!File.Exists(_cursorsPath))
-                return null;
+    public async Task SaveBatchAsync(ChangeBatch batch, CancellationToken ct = default)
+    {
+        _batches.Add(batch);
+        _appliedBatchIds.TryAdd(batch.Id, true);
+        await SaveToFileAsync(ct);
+    }
 
-            var json = await File.ReadAllTextAsync(_cursorsPath, cancellationToken);
-            var cursors = JsonSerializer.Deserialize<Dictionary<string, SyncCursor>>(json);
+    public Task<IEnumerable<ChangeBatch>> GetChangesSinceAsync(string remoteAgentId, DateTime since, CancellationToken ct = default)
+    {
+        var changes = _batches
+            .Where(b => b.Timestamp > since)
+            .OrderBy(b => b.Timestamp)
+            .AsEnumerable();
 
-            return cursors?.TryGetValue(agentId, out var cursor) == true ? cursor : null;
-        }
+        return Task.FromResult(changes);
+    }
 
-        public async Task SetCursorAsync(string agentId, SyncCursor cursor, CancellationToken cancellationToken = default)
-        {
-            var cursors = new Dictionary<string, SyncCursor>();
+    public Task<SyncCursor> GetCursorAsync(string remoteAgentId, CancellationToken ct = default)
+    {
+        if (_cursors.TryGetValue(remoteAgentId, out var cursor))
+            return Task.FromResult(cursor);
 
-            if (File.Exists(_cursorsPath))
-            {
-                var json = await File.ReadAllTextAsync(_cursorsPath, cancellationToken);
-                cursors = JsonSerializer.Deserialize<Dictionary<string, SyncCursor>>(json) ?? new();
-            }
+        var empty = Activator.CreateInstance<SyncCursor>()!;
+        return Task.FromResult(empty);
+    }
 
-            cursors[agentId] = cursor;
+    public Task SetCursorAsync(string remoteAgentId, SyncCursor cursor, CancellationToken ct = default)
+    {
+        _cursors[remoteAgentId] = cursor;
+        return Task.CompletedTask;
+    }
 
-            var updatedJson = JsonSerializer.Serialize(cursors, new JsonSerializerOptions { WriteIndented = true });
-            await File.WriteAllTextAsync(_cursorsPath, updatedJson, cancellationToken);
-        }
+    public Task<bool> HasAppliedAsync(Guid batchId, CancellationToken ct = default)
+        => Task.FromResult(_appliedBatchIds.ContainsKey(batchId));
 
-        public async Task<bool> HasAppliedAsync(Guid operationId, CancellationToken cancellationToken = default)
-        {
-            if (!File.Exists(_appliedOpsPath))
-                return false;
+    public Task MarkDeliveredAsync(Guid batchId, CancellationToken ct = default)
+        => Task.CompletedTask;
 
-            var appliedIds = new HashSet<string>(await File.ReadAllLinesAsync(_appliedOpsPath, cancellationToken));
-            return appliedIds.Contains(operationId.ToString());
-        }
-
-        public async Task MarkDeliveredAsync(Guid operationId, string targetAgentId, CancellationToken cancellationToken = default)
-        {
-            // Отмечаем операцию как примененную
-            await File.AppendAllLinesAsync(_appliedOpsPath, new[] { operationId.ToString() }, cancellationToken);
-
-            // Записываем факт доставки
-            var record = JsonSerializer.Serialize(new { operationId, targetAgentId, timestamp = DateTime.UtcNow });
-            await File.AppendAllLinesAsync(_deliveryPath, new[] { record }, cancellationToken);
-        }
+    private async Task SaveToFileAsync(CancellationToken ct)
+    {
+        var json = JsonSerializer.Serialize(_batches, new JsonSerializerOptions { WriteIndented = true });
+        await File.WriteAllTextAsync(_filePath, json, ct);
     }
 }

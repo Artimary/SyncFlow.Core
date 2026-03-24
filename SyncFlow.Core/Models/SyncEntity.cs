@@ -1,30 +1,23 @@
-using System;
+namespace SyncFlow.Core.Models;
 
-namespace SyncFlow.Core.Models
+/// <summary>
+/// Универсальный контейнер для данных.
+/// Используем record для поддержки иммутабельности и синтаксиса 'with' при копировании.
+/// </summary>
+public record SyncEntity
 {
-    /// <summary>
-    /// Базовая модель синхронизируемой сущности (FR-1 из отчета)
-    /// </summary>
-    public abstract class SyncEntity
-    {
-        /// <summary>
-        /// Глобальный идентификатор (одинаковый на всех агентах)
-        /// </summary>
-        public Guid Id { get; set; }
+    public Guid Id { get; init; }
+    
+    // Тип сущности (например, "Note", "Task") - дискриминатор для SchemaManager
+    public string TypeName { get; init; } = string.Empty;
+    
+    // Версия схемы данных (позволяет обрабатывать эволюцию структуры)
+    public int SchemaVersion { get; init; } = 1; 
 
-        /// <summary>
-        /// Версия для разрешения конфликтов
-        /// </summary>
-        public long Version { get; set; }
-
-        /// <summary>
-        /// Время последнего изменения
-        /// </summary>
-        public DateTime LastModified { get; set; }
-
-        /// <summary>
-        /// Флаг мягкого удаления
-        /// </summary>
-        public bool IsDeleted { get; set; }
-    }
+    // Данные в формате JSON строки
+    public string Payload { get; init; } = "{}"; 
+    
+    // Metatada для разрешения конфликтов (LWW - Last Write Wins)
+    public DateTime UpdatedAt { get; init; }
+    public bool IsDeleted { get; init; }
 }

@@ -129,6 +129,9 @@ builder.Services.AddScoped<SyncEngine<Note>>(sp =>
     var transport = sp.GetRequiredService<ISyncTransport>();
     return new SyncEngine<Note>(log, adapter, resolver, transport, agentId);
 });
+
+builder.Services.AddSingleton<IncomingLog>();
+builder.Services.AddScoped<ServerlessSync>();
 // --- КОНЕЦ ИНТЕГРАЦИИ SYNCFLOW ---
 
 var app = builder.Build();

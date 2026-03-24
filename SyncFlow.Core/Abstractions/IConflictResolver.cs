@@ -1,19 +1,7 @@
-using SyncFlow.Core.Models;
+namespace SyncFlow.Core.Abstractions;
 
-namespace SyncFlow.Core.Abstractions
+public interface IConflictResolver<T>
 {
-    public interface IConflictResolver<T> where T : SyncEntity
-    {
-        T Resolve(T? local, T incoming);
-    }
-
-    public enum ResolutionDecision
-    {
-        KeepLocal,
-        AcceptRemote,
-        Merge,
-        FlagConflict
-    }
-
-    public record ConflictResolutionResult(ResolutionDecision Decision, SyncEntity? Merged = null);
+    // Local может быть null, если это Insert от другого агента
+    T Resolve(T? local, T incoming);
 }

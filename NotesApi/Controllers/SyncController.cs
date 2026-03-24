@@ -17,6 +17,23 @@ namespace NotesApi.Controllers
         private readonly IConfiguration _configuration;
         private readonly IEntityAdapter<Note> _adapter;
 
+
+        private readonly ServerlessSync _sync;
+        public SyncController(ServerlessSync sync) => _sync = sync;
+
+        [HttpGet("conflicts")]
+        public IActionResult GetConflicts()
+            => Ok(_sync.GetPendingConflicts());
+
+        public sealed record ResolveConflictRequest(bool UseIncoming);
+
+        [HttpPost("conflicts/{typeName}/{id:guid}/resolve")]
+        public async Task<IActionResult> ResolveConflict(string typeName, Guid id, [FromBody] ResolveConflictRequest request)
+        {
+            var ok = await _sync.ResolveManualAsync(typeName, id, request.UseIncoming);
+            return ok ? Ok() : NotFound();
+        }
+
         public SyncController(
             IChangeLogStore changeLogStore,
             SyncEngine<Note> syncEngine,

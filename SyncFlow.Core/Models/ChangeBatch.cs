@@ -1,14 +1,10 @@
-using System;
-using System.Collections.Generic;
+namespace SyncFlow.Core.Models;
 
-namespace SyncFlow.Core.Models
+public class ChangeBatch
 {
-    public class ChangeBatch
-    {
-        public Guid BatchId { get; set; } = Guid.NewGuid();
-        public string SourceAgentId { get; set; } = string.Empty;
-        public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
-        public IReadOnlyList<ChangeOperation> Operations { get; set; } = Array.Empty<ChangeOperation>();
-        public List<ChangeOperation> Changes { get; set; } = new();
-    }
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public DateTime Timestamp { get; set; } = DateTime.UtcNow;
+    
+    // Пакет содержит коллекцию измененных сущностей
+    public List<SyncEntity> Changes { get; set; } = new();
 }

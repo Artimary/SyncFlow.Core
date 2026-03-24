@@ -1,10 +1,5 @@
 using SyncFlow.Core.Abstractions;
 using SyncFlow.Core.Models;
-using System;
-using System.Collections.Generic;
-using System.Text.Json;
-using System.Threading;
-using System.Threading.Tasks;
 
 namespace SyncFlow.Core.Sync
 {
@@ -16,11 +11,12 @@ namespace SyncFlow.Core.Sync
         private readonly ISyncTransport _transport;
         private readonly string _agentId;
 
-        public SyncEngine(IChangeLogStore log,
-                          IEntityAdapter<T> adapter,
-                          IConflictResolver<T> resolver,
-                          ISyncTransport transport,
-                          string agentId)
+        public SyncEngine(
+            IChangeLogStore log,
+            IEntityAdapter<T> adapter,
+            IConflictResolver<T> resolver,
+            ISyncTransport transport,
+            string agentId)
         {
             _log = log;
             _adapter = adapter;
@@ -32,15 +28,34 @@ namespace SyncFlow.Core.Sync
         // Сбор и отправка локальных изменений
         public async Task<bool> PushAsync(Uri peer, CancellationToken ct = default)
         {
-            var cursor = await _log.GetCursorAsync(peer.ToString(), ct) ?? new SyncCursor { LastSyncTime = DateTime.MinValue };
-            var changes = await _log.GetChangesSinceAsync(cursor, 500, ct);
-            var batch = new ChangeBatch { Changes = new List<ChangeOperation>(changes) };
+            var cursor = await _log.GetCursorAsync(peer.ToString(), ct) 
+                         ?? new SyncCursor { LastSyncTime = DateTime.MinValue };
+
+            var since = cursor.LastSyncTime;
+            var localBatches = await _log.GetChangesSinceAsync(peer.ToString(), since, ct);
+
+            // Уплощаем батчи в единый outbound batch
+            var changes = localBatches
+                .Where(b => b.Changes is not null)
+                .SelectMany(b => b.Changes)
+                .ToList();
+
+            var batch = new ChangeBatch
+            {
+                Timestamp = DateTime.UtcNow,
+                Changes = changes
+            };
+
             var ok = await _transport.PushAsync(peer, batch, ct);
+
             if (ok && batch.Changes.Count > 0)
             {
-                var newCursor = new SyncCursor { LastSyncTime = DateTime.UtcNow };
-                await _log.SetCursorAsync(peer.ToString(), newCursor, ct);
+                await _log.SetCursorAsync(peer.ToString(), new SyncCursor
+                {
+                    LastSyncTime = DateTime.UtcNow
+                }, ct);
             }
+
             return ok;
         }
 
@@ -49,22 +64,26 @@ namespace SyncFlow.Core.Sync
         {
             var cursor = await _log.GetCursorAsync(peer.ToString(), ct);
             var batch = await _transport.PullAsync(peer, cursor?.LastSyncTime, ct);
+
             if (batch == null || batch.Changes == null || batch.Changes.Count == 0)
                 return 0;
 
+            // Идемпотентность на уровне батча
+            if (await _log.HasAppliedAsync(batch.Id, ct))
+                return 0;
+
             int applied = 0;
-            foreach (var op in batch.Changes)
+
+            foreach (var incomingBase in batch.Changes)
             {
-                if (await _log.HasAppliedAsync(op.OperationId, ct))
+                // Если тип не T — пропускаем
+                if (incomingBase is not T incomingEntity)
                     continue;
 
-                var incomingEntity = JsonSerializer.Deserialize<T>(op.Payload);
-                if (incomingEntity == null) continue;
-
-                var local = await _adapter.GetByIdAsync(op.EntityId);
+                var local = await _adapter.GetByIdAsync(incomingEntity.Id);
                 var winner = _resolver.Resolve(local, incomingEntity);
 
-                if (op.Type == OperationType.Delete || winner.IsDeleted)
+                if (incomingEntity.IsDeleted || winner.IsDeleted)
                 {
                     await _adapter.DeleteAsync(winner.Id);
                 }
@@ -78,8 +97,9 @@ namespace SyncFlow.Core.Sync
                 }
 
                 applied++;
-                await _log.MarkDeliveredAsync(op.OperationId, _agentId, ct);
             }
+
+            await _log.MarkDeliveredAsync(batch.Id, ct);
 
             await _log.SetCursorAsync(peer.ToString(), new SyncCursor
             {

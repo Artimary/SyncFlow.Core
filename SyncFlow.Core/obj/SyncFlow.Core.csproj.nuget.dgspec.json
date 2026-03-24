@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "C:\\Users\\ap-ip\\OneDrive\\Documents\\ITMO\\НИР\\3\\SyncFlow Notes\\SyncFlow.Core\\SyncFlow.Core.csproj": {}
+    "C:\\Users\\ap-ip\\OneDrive\\Documents\\ITMO\\НИР\\4\\SyncFlow Notes\\SyncFlow.Core\\SyncFlow.Core.csproj": {}
   },
   "projects": {
-    "C:\\Users\\ap-ip\\OneDrive\\Documents\\ITMO\\НИР\\3\\SyncFlow Notes\\SyncFlow.Core\\SyncFlow.Core.csproj": {
+    "C:\\Users\\ap-ip\\OneDrive\\Documents\\ITMO\\НИР\\4\\SyncFlow Notes\\SyncFlow.Core\\SyncFlow.Core.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\ap-ip\\OneDrive\\Documents\\ITMO\\НИР\\3\\SyncFlow Notes\\SyncFlow.Core\\SyncFlow.Core.csproj",
+        "projectUniqueName": "C:\\Users\\ap-ip\\OneDrive\\Documents\\ITMO\\НИР\\4\\SyncFlow Notes\\SyncFlow.Core\\SyncFlow.Core.csproj",
         "projectName": "SyncFlow.Core",
-        "projectPath": "C:\\Users\\ap-ip\\OneDrive\\Documents\\ITMO\\НИР\\3\\SyncFlow Notes\\SyncFlow.Core\\SyncFlow.Core.csproj",
+        "projectPath": "C:\\Users\\ap-ip\\OneDrive\\Documents\\ITMO\\НИР\\4\\SyncFlow Notes\\SyncFlow.Core\\SyncFlow.Core.csproj",
         "packagesPath": "C:\\Users\\ap-ip\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\ap-ip\\OneDrive\\Documents\\ITMO\\НИР\\3\\SyncFlow Notes\\SyncFlow.Core\\obj\\",
+        "outputPath": "C:\\Users\\ap-ip\\OneDrive\\Documents\\ITMO\\НИР\\4\\SyncFlow Notes\\SyncFlow.Core\\obj\\",
         "projectStyle": "PackageReference",
         "configFilePaths": [
           "C:\\Users\\ap-ip\\AppData\\Roaming\\NuGet\\NuGet.Config"
