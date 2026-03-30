@@ -5,7 +5,7 @@ namespace NotesApi.Models
     /// <summary>
     /// Модель заметки, наследующая синхронизируемые поля
     /// </summary>
-    public class Note : SyncEntity
+    public sealed record Note : SyncEntity
     {
         /// <summary>
         /// Заголовок заметки
@@ -25,6 +25,6 @@ namespace NotesApi.Models
         /// <summary>
         /// Дата последнего обновления
         /// </summary>
-        public DateTime UpdatedAt { get; set; }
+        public new DateTime UpdatedAt { get; set; }
     }
 }

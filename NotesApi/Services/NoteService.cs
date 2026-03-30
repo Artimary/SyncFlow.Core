@@ -21,12 +21,10 @@ namespace NotesApi.Services
     public class NoteService : INoteService
     {
         private readonly AppDbContext _context;
-        private readonly ChangeTracker<Note> _changeTracker;
 
-        public NoteService(AppDbContext context, ChangeTracker<Note> changeTracker)
+        public NoteService(AppDbContext context)
         {
             _context = context;
-            _changeTracker = changeTracker;
         }
 
         public async Task<Note> CreateNoteAsync(string title, string content)
@@ -38,15 +36,11 @@ namespace NotesApi.Services
                 Content = content,
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = DateTime.UtcNow,
-                Version = 1,
-                LastModified = DateTime.UtcNow,
-                IsDeleted = false
+                SchemaVersion = 1
             };
 
             _context.Notes.Add(note);
             await _context.SaveChangesAsync();
-
-            await _changeTracker.TrackOperationAsync(note, OperationType.Create);
 
             return note;
         }
@@ -54,30 +48,26 @@ namespace NotesApi.Services
         public async Task<Note?> GetNoteAsync(Guid id)
         {
             return await _context.Notes
-                .FirstOrDefaultAsync(n => n.Id == id && !n.IsDeleted);
+                .FirstOrDefaultAsync(n => n.Id == id);
         }
 
         public async Task<IEnumerable<Note>> GetAllNotesAsync()
         {
-            return await _context.Notes
-                .Where(n => !n.IsDeleted)
-                .ToListAsync();
+            return await _context.Notes.ToListAsync();
         }
 
         public async Task<Note?> UpdateNoteAsync(Guid id, string title, string content)
         {
             var note = await _context.Notes.FirstOrDefaultAsync(n => n.Id == id);
-            if (note == null || note.IsDeleted) return null;
+            if (note == null) return null;
 
             note.Title = title;
             note.Content = content;
             note.UpdatedAt = DateTime.UtcNow;
-            note.Version++;
-            note.LastModified = DateTime.UtcNow;
+            
+            // note.SchemaVersion++; // УДАЛИТЬ или закомментировать
 
             await _context.SaveChangesAsync();
-
-            await _changeTracker.TrackOperationAsync(note, OperationType.Update);
 
             return note;
         }
@@ -87,13 +77,8 @@ namespace NotesApi.Services
             var note = await _context.Notes.FirstOrDefaultAsync(n => n.Id == id);
             if (note == null) return false;
 
-            note.IsDeleted = true;
-            note.Version++;
-            note.LastModified = DateTime.UtcNow;
-
+            _context.Notes.Remove(note);
             await _context.SaveChangesAsync();
-
-            await _changeTracker.TrackOperationAsync(note, OperationType.Delete);
 
             return true;
         }

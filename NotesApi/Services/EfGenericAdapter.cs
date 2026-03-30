@@ -33,37 +33,29 @@ namespace NotesApi.Services
         }
 
         public async Task UpdateAsync(T entity)
-        {
-            var tracked = _context.ChangeTracker.Entries<T>()
-                .FirstOrDefault(e => e.Entity.Id == entity.Id);
-
-            if (tracked != null)
-            {
-                _context.Entry(tracked.Entity).State = EntityState.Detached;
-            }
-
-            _context.Attach(entity);
-            _context.Entry(entity).State = EntityState.Modified;
-
-            await _context.SaveChangesAsync();
-        }
+    {
+        // В EF Core обновление record с init свойствами нужно делать через трекинг или копирование
+        _context.Set<T>().Update(entity);
+        await _context.SaveChangesAsync();
+    }
 
         public async Task DeleteAsync(Guid id)
+    {
+        var entity = await GetByIdAsync(id);
+        if (entity != null)
         {
-            var entity = await _dbSet.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id);
-            if (entity != null)
-            {
-                entity.IsDeleted = true;
-                entity.Version++;
-                entity.LastModified = DateTime.UtcNow;
-                await UpdateAsync(entity);
-            }
+            // Поскольку IsDeleted теперь init-only, используем hard-delete 
+            // или пересоздание: var deleted = entity with { IsDeleted = true };
+            _context.Set<T>().Remove(entity);
+            await _context.SaveChangesAsync();
         }
+    }
 
         public async Task<long> GetLastVersionAsync(Guid id)
-        {
-            var entity = await _dbSet.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id);
-            return entity?.Version ?? 0;
-        }
+    {
+        var entity = await GetByIdAsync(id);
+        // Version заменен на SchemaVersion
+        return entity?.SchemaVersion ?? 0;
+    }
     }
 }

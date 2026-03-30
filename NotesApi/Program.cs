@@ -9,6 +9,10 @@ using SyncFlow.Core.ChangeTracking;
 using SyncFlow.Core.Providers;
 using SyncFlow.Core.ConflictResolution;
 using SyncFlow.Core.Sync;
+using SyncFlow.Core.SchemaManagement.Interfaces;
+using SyncFlow.Core.SchemaManagement.Classes;
+using SyncFlow.Core.Models;
+using System.Text.Json;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -104,34 +108,70 @@ builder.Services.AddScoped<INoteService, NoteService>();
 
 // --- ИНТЕГРАЦИЯ SYNCFLOW ---
 string agentId = builder.Configuration["SyncFlow:AgentId"] ?? "agent-1";
-
 string syncDataPath = Path.Combine(Directory.GetCurrentDirectory(), "SyncData", "changes.ndjson");
-builder.Services.AddSingleton<IChangeLogStore>(sp => new FileChangeLogStore(syncDataPath));
+if (!Directory.Exists(Path.GetDirectoryName(syncDataPath)))
+    Directory.CreateDirectory(Path.GetDirectoryName(syncDataPath)!);
 
+// Гарантируем, что файл существует и имеет корректный JSON-массив по умолчанию
+if (!File.Exists(syncDataPath))
+{
+    File.WriteAllText(syncDataPath, "[]");
+}
+
+builder.Services.AddSingleton<IChangeLogStore>(sp =>
+{
+    try
+    {
+        return new FileChangeLogStore(syncDataPath);
+    }
+    catch (JsonException)
+    {
+        var backupPath = $"{syncDataPath}.broken.{DateTime.UtcNow:yyyyMMddHHmmss}.bak";
+        File.Copy(syncDataPath, backupPath, overwrite: true);
+        File.WriteAllText(syncDataPath, "[]");
+        return new FileChangeLogStore(syncDataPath);
+    }
+});
 builder.Services.AddScoped<IEntityAdapter<Note>, EfGenericAdapter<Note>>();
+// Регистрируем fallback-адаптер для базовых SyncEntity
+// Если GenericAdapter поддерживает SyncEntity напрямую (и он есть в DbContext), используйте его.
+// Иначе можно временно отдавать null или заглушку, если ServerlessSync это позволяет:
+builder.Services.AddScoped<IEntityAdapter<SyncEntity>>(sp => 
+    new EfGenericAdapter<SyncEntity>(sp.GetRequiredService<AppDbContext>()));
 
-builder.Services.AddScoped<ChangeTracker<Note>>(sp =>
+// Для ServerlessSync требуются эти зависимости:
+builder.Services.AddSingleton<ISchemaManager, SchemaRegistry>(); 
+
+// Для ServerlessSync требуются эти зависимости:
+builder.Services.AddSingleton<ISchemaManager, SchemaRegistry>(); 
+builder.Services.AddSingleton<SchemaMigrationManager>();
+builder.Services.AddSingleton<DynamicConflictResolver>();
+
+builder.Services.AddScoped<ChangeTracker>(sp =>
 {
     var store = sp.GetRequiredService<IChangeLogStore>();
-    return new ChangeTracker<Note>(store, agentId);
+    return new ChangeTracker(store); 
 });
 
-builder.Services.AddSingleton<IConflictResolver<Note>, LWWConflictResolver<Note>>();
+// builder.Services.AddSingleton<IConflictResolver<Note>>(sp => 
+//     (IConflictResolver<Note>)(object)new LWWConflictResolver());\
+builder.Services.AddScoped<IConflictResolver<SyncEntity>, LWWConflictResolver>();
+builder.Services.AddScoped<IConflictResolver<Note>, NoteConflictResolverAdapter>();
 
 builder.Services.AddHttpClient<HttpTransport>();
 builder.Services.AddScoped<ISyncTransport>(sp => sp.GetRequiredService<HttpTransport>());
 
-builder.Services.AddScoped<SyncEngine<Note>>(sp =>
-{
-    var log = sp.GetRequiredService<IChangeLogStore>();
-    var adapter = sp.GetRequiredService<IEntityAdapter<Note>>();
-    var resolver = sp.GetRequiredService<IConflictResolver<Note>>();
-    var transport = sp.GetRequiredService<ISyncTransport>();
-    return new SyncEngine<Note>(log, adapter, resolver, transport, agentId);
-});
+// Исправление: явно передаем параметры (string agentId), которые контейнер не может разрешить сам
+builder.Services.AddScoped<SyncEngine<Note>>(sp => 
+    ActivatorUtilities.CreateInstance<SyncEngine<Note>>(sp, agentId));
 
 builder.Services.AddSingleton<IncomingLog>();
-builder.Services.AddScoped<ServerlessSync>();
+
+// Регистрируем ServerlessSync (если он требует IEntityAdapter<SyncEntity>, можно добавить нужный каст в фабрику, 
+// если он резолвится сам, то ActivatorUtilities поможет)
+builder.Services.AddScoped<ServerlessSync>(sp => 
+    ActivatorUtilities.CreateInstance<ServerlessSync>(sp));
+
 // --- КОНЕЦ ИНТЕГРАЦИИ SYNCFLOW ---
 
 var app = builder.Build();
@@ -158,7 +198,7 @@ using (var scope = app.Services.CreateScope())
         }
 
         Console.WriteLine("Ensuring database is created...");
-        await context.Database.EnsureCreatedAsync();
+        await context.Database.MigrateAsync();
         Console.WriteLine("✓ Database initialized successfully!");
     }
     catch (Exception ex)
@@ -175,29 +215,12 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger(c =>
     {
         c.RouteTemplate = "swagger/{documentName}/swagger.json";
-        c.PreSerializeFilters.Add((swaggerDoc, httpReq) =>
-        {
-            swaggerDoc.Servers = new List<OpenApiServer>
-            {
-                new OpenApiServer
-                {
-                    Url = $"{httpReq.Scheme}://{httpReq.Host}",
-                    Description = "Current server"
-                }
-            };
-        });
     });
 
     app.UseSwaggerUI(c =>
     {
-        c.SwaggerEndpoint("swagger/v1/swagger.json", "SyncFlow Notes API v1.0");
         c.RoutePrefix = "swagger";
-        c.DocumentTitle = "SyncFlow Notes API Documentation";
-        c.DefaultModelsExpandDepth(2);
-        c.DefaultModelExpandDepth(2);
-        c.DisplayOperationId();
-        c.EnableFilter();
-        c.ShowExtensions();
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "SyncFlow Notes API v1.0");
     });
 }
 
