@@ -9,5 +9,10 @@ namespace SyncFlow.Core.Abstractions
     {
         Task<ChangeBatch?> PullAsync(Uri peerBaseUri, DateTime? since, CancellationToken ct = default);
         Task<bool> PushAsync(Uri peerBaseUri, ChangeBatch batch, CancellationToken ct = default);
+        Task<SchemaDefinition?> GetSchemaAsync(
+            Uri peer,
+            string typeName,
+            int version,
+            CancellationToken ct = default);
     }
 }

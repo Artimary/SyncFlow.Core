@@ -47,13 +47,12 @@ public class FileChangeLogStore : IChangeLogStore
         return Task.FromResult(changes);
     }
 
-    public Task<SyncCursor> GetCursorAsync(string remoteAgentId, CancellationToken ct = default)
+    public Task<SyncCursor?> GetCursorAsync(string remoteAgentId, CancellationToken ct = default)
     {
         if (_cursors.TryGetValue(remoteAgentId, out var cursor))
-            return Task.FromResult(cursor);
+            return Task.FromResult<SyncCursor?>(cursor);
 
-        var empty = Activator.CreateInstance<SyncCursor>()!;
-        return Task.FromResult(empty);
+        return Task.FromResult<SyncCursor?>(null);
     }
 
     public Task SetCursorAsync(string remoteAgentId, SyncCursor cursor, CancellationToken ct = default)

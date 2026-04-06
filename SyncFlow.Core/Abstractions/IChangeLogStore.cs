@@ -7,7 +7,7 @@ public interface IChangeLogStore
     Task SaveBatchAsync(ChangeBatch batch, CancellationToken ct = default);
     Task<IEnumerable<ChangeBatch>> GetChangesSinceAsync(string remoteAgentId, DateTime since, CancellationToken ct = default);
 
-    Task<SyncCursor> GetCursorAsync(string remoteAgentId, CancellationToken ct = default);
+    Task<SyncCursor?> GetCursorAsync(string remoteAgentId, CancellationToken ct = default);
     Task SetCursorAsync(string remoteAgentId, SyncCursor cursor, CancellationToken ct = default);
 
     Task<bool> HasAppliedAsync(Guid batchId, CancellationToken ct = default);

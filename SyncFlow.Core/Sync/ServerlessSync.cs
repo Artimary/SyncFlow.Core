@@ -46,39 +46,132 @@ public sealed class ServerlessSync
         _mainStore = mainStore;
     }
 
-    public async Task HandleIncomingAsync(IEnumerable<SyncEntity> incomingDelta, ConflictMode mode, CancellationToken ct = default)
+    // Новый метод с полной валидацией и return value
+    public async Task<ServerlessSyncResponse> HandleIncomingAsync(
+        string agentId,
+        IEnumerable<SyncEntity> incomingDelta,
+        ConflictMode mode,
+        CancellationToken ct = default)
     {
+        var validationErrors = new List<string>();
+        var merged = new List<SyncEntity>();
+        var conflicts = new List<(string TypeName, Guid Id, string Reason)>();
+
+        if (incomingDelta is null)
+        {
+            return new ServerlessSyncResponse(
+                Merged: merged.AsReadOnly(),
+                ValidationErrors: new[] { "IncomingDelta is null" },
+                Conflicts: conflicts.AsReadOnly());
+        }
+
         foreach (var incoming in incomingDelta)
         {
-            var payload = JsonNode.Parse(incoming.Payload) as JsonObject ?? new JsonObject();
-            if (!_schemaManager.TryValidate(incoming.TypeName, incoming.SchemaVersion, payload, out _))
+            if (incoming is null)
+            {
+                validationErrors.Add("Incoming entity is null");
                 continue;
+            }
 
+            if (string.IsNullOrWhiteSpace(incoming.TypeName))
+            {
+                validationErrors.Add("Incoming entity TypeName is empty");
+                continue;
+            }
+
+            // === Шаг 1: Валидация payload + схемы ===
+            JsonObject payload;
+            try
+            {
+                var payloadText = string.IsNullOrWhiteSpace(incoming.Payload) ? "{}" : incoming.Payload;
+                payload = JsonNode.Parse(payloadText) as JsonObject ?? new JsonObject();
+            }
+            catch (Exception ex)
+            {
+                validationErrors.Add($"Invalid JSON payload for {incoming.TypeName}: {ex.Message}");
+                continue;
+            }
+
+            if (!_schemaManager.TryValidate(incoming.TypeName, incoming.SchemaVersion, payload, out var validationMsgs))
+            {
+                if (validationMsgs is not null && validationMsgs.Count > 0)
+                {
+                    foreach (var msg in validationMsgs)
+                    {
+                        validationErrors.Add(
+                            $"Validation failed for {incoming.TypeName} v{incoming.SchemaVersion}: {msg}");
+                    }
+                }
+                else
+                {
+                    validationErrors.Add(
+                        $"Validation failed for {incoming.TypeName} v{incoming.SchemaVersion}");
+                }
+                continue;
+            }
+
+            // === Шаг 2: Проверка конфликтов с локальной версией ===
             var local = await _mainStore.GetByIdAsync(incoming.Id);
 
-            // нет локальной версии -> просто применяем
+            // Нет локальной версии -> просто применяем (если не Manual-mode)
             if (local is null)
             {
-                await ApplyAsync(incoming);
+                if (mode == ConflictMode.Manual)
+                {
+                    // В Manual-mode даже новые сущности ждут подтверждения
+                    _incomingLog.AddDetected(incoming, null, "New entity awaiting approval");
+                    conflicts.Add((incoming.TypeName, incoming.Id, "New entity: manual approval required"));
+                }
+                else
+                {
+                    await ApplyAsync(incoming);
+                    merged.Add(incoming);
+                }
                 continue;
             }
 
-            // конфликт (упрощенно)
-            var conflict = local.UpdatedAt != incoming.UpdatedAt || local.Payload != incoming.Payload || local.SchemaVersion != incoming.SchemaVersion;
-            if (!conflict)
-                continue;
+            // === Шаг 3: Обнаружение конфликта ===
+            var conflict = local.UpdatedAt != incoming.UpdatedAt
+                        || local.Payload != incoming.Payload
+                        || local.SchemaVersion != incoming.SchemaVersion;
 
+            if (!conflict)
+            {
+                // Нет конфликта, данные идентичны
+                continue;
+            }
+
+            // === Шаг 4: Разрешение конфликта ===
             if (mode == ConflictMode.Manual)
             {
-                _incomingLog.AddDetected(incoming, local, "Manual resolution required");
-                continue; // в main store НЕ пишем
+                var conflictNote = $"Manual resolution required";
+                _incomingLog.AddDetected(incoming, local, conflictNote);
+                conflicts.Add((incoming.TypeName, incoming.Id, "Manual conflict: awaiting resolution"));
+                continue; // В main store НЕ пишем
             }
 
+            // Auto-mode: автоматическое разрешение
             var resolved = _resolver.Resolve(local, incoming);
             await ApplyAsync(resolved);
-            _incomingLog.AddDetected(incoming, local, "Auto resolved");
+            merged.Add(resolved);
+            var autoResolveNote = $"Auto resolved (incoming: {incoming.UpdatedAt}, local: {local.UpdatedAt})";
+            _incomingLog.AddDetected(incoming, local, autoResolveNote);
             _incomingLog.MarkResolved(incoming.TypeName, incoming.Id, "Resolved automatically");
         }
+
+        return new ServerlessSyncResponse(
+            Merged: merged.AsReadOnly(),
+            ValidationErrors: validationErrors.AsReadOnly(),
+            Conflicts: conflicts.AsReadOnly());
+    }
+
+    // Старый метод для обратной совместимости (без agentId)
+    public async Task HandleIncomingAsync(
+        IEnumerable<SyncEntity> incomingDelta,
+        ConflictMode mode,
+        CancellationToken ct = default)
+    {
+        await HandleIncomingAsync("default-agent", incomingDelta, mode, ct);
     }
 
     public IReadOnlyList<PendingConflictDto> GetPendingConflicts()
@@ -111,7 +204,9 @@ public sealed class ServerlessSync
             return;
         }
 
-        if (exists is null) await _mainStore.AddAsync(entity);
-        else await _mainStore.UpdateAsync(entity);
+        if (exists is null)
+            await _mainStore.AddAsync(entity);
+        else
+            await _mainStore.UpdateAsync(entity);
     }
 }
