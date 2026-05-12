@@ -1,0 +1,20 @@
+@startuml syncflow-containers
+!include <C4/C4_Container>
+
+' left to right direction
+
+Person(end_user, "Пользователь", "Взаимодействует с клиентским приложением")
+
+Container_Boundary(agent_boundary, "Агент (устройство / процесс)") {
+    Container(app, "Клиентское приложение", "Бизнес‑логика и пользовательский интерфейс")
+    Container(lib, "Core Library")
+    ContainerDb(local_store, "Локальное хранилище")
+}
+
+System_Ext(peer_agent, "Другой агент", "Удалённый экземпляр приложения с собственной копией данных")
+
+Rel(end_user, app, "Использует", "UI")
+Rel(app, lib, "Вызывает API библиотеки")
+Rel(lib, local_store, "Читает/пишет сущности и метаданные")
+Rel(lib, peer_agent, "Синхронизирует изменения")
+@enduml

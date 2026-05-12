@@ -9,6 +9,7 @@ namespace NotesApi.Data
 
         public DbSet<Note> Notes => Set<Note>();
         public DbSet<NoteVersion> NoteVersions => Set<NoteVersion>();
+        public DbSet<Resident> Residents => Set<Resident>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -18,6 +19,10 @@ namespace NotesApi.Data
                 .WithMany()
                 .HasForeignKey(nv => nv.NoteId)
                 .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<Resident>()
+                .HasIndex(r => r.Id)
+                .IsUnique();
         }
     }
 }

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using SyncFlow.Core.Models;
 
 namespace SyncFlow.Core.Models;
 
@@ -26,5 +27,35 @@ public sealed record SyncEvent
             e.EventId, e.EntityId, e.TypeName, e.Operation, e.SchemaVersion, e.Payload, e.AgentId, e.OccurredAtUtc, e.PrevHash
         });
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
+    }
+}
+
+/// <summary>
+/// Shadow-mode factory for building immutable SyncEvent instances from SyncEntity changes.
+/// Chain scope: per EntityId stream.
+/// </summary>
+public static class SyncEventFactory
+{
+    public static SyncEvent FromChange(
+        SyncEntity change,
+        ChangeOperation operation,
+        string agentId,
+        string prevHash)
+    {
+        var draft = new SyncEvent
+        {
+            EventId = Guid.NewGuid(),
+            EntityId = change.Id,
+            TypeName = change.TypeName,
+            Operation = operation,
+            SchemaVersion = change.SchemaVersion,
+            Payload = change.Payload,
+            AgentId = string.IsNullOrWhiteSpace(agentId) ? "unknown" : agentId,
+            OccurredAtUtc = change.UpdatedAt == default ? DateTime.UtcNow : change.UpdatedAt,
+            PrevHash = prevHash ?? string.Empty,
+            Hash = string.Empty
+        };
+
+        return draft with { Hash = SyncEvent.ComputeHash(draft) };
     }
 }

@@ -2,10 +2,16 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SyncFlow.Core\SyncFlow.Core.csproj" />
+    <ProjectReference Include="..\NotesApi\NotesApi.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
+
+    <!-- выровнять EF Core с NotesApi -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="9.0.15" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="9.0.15" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Abstractions" Version="9.0.15" />
   </ItemGroup>
 
   <PropertyGroup>

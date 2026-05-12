@@ -1,0 +1,140 @@
+@startuml syncflow-models
+!theme plain
+skinparam classAttributeIconSize 0
+skinparam nodesep 80
+skinparam ranksep 60
+
+' left to right direction
+
+' title Модели данных SyncFlow.Core
+
+' Основные модели
+class SyncEntity <<record>> {
+    + Guid Id
+    + string TypeName
+    + int SchemaVersion
+    + string Payload
+    + DateTime UpdatedAt
+    + bool IsDeleted
+}
+
+enum ChangeOperation {
+    Add
+    Update
+    Delete
+}
+
+class ChangeBatch {
+    + Guid Id
+    + DateTime Timestamp
+    + List<SyncEntity> Changes
+}
+
+class SyncCursor {
+    + DateTime LastSyncTime
+    + long LastVersion
+    + Guid? LastOperationId
+}
+
+class SyncEvent <<record>> {
+    + Guid EventId
+    + Guid EntityId
+    + string TypeName
+    + ChangeOperation Operation
+    + int SchemaVersion
+    + string Payload
+    + string AgentId
+    + DateTime OccurredAtUtc
+    + string PrevHash
+    + string Hash
+    + {static} ComputeHash(SyncEvent) : string
+}
+
+' Модели схем
+class SchemaDefinition {
+    + string TypeName
+    + int Version
+    + string ClrTypeName
+    + DateTime CreatedAtUtc
+    + Dictionary<string, SchemaFieldDefinition> Fields
+}
+
+class SchemaFieldDefinition {
+    + SchemaFieldType Type
+    + bool IsRequired
+    + bool IsArray
+    + string ReferencedTypeName
+    + string ClrTypeName
+    + JsonNode DefaultValue
+}
+
+enum SchemaFieldType {
+    Any
+    String
+    Boolean
+    Int64
+    Double
+    Decimal
+    DateTime
+    Guid
+    Object
+}
+
+' Вспомогательные классы для журнала конфликтов
+enum ConflictState {
+    Detected
+    Resolved
+}
+
+class IncomingLogEntry {
+    + Guid EntityId
+    + string TypeName
+    + SyncEntity Incoming
+    + SyncEntity LocalHeadAtDetection
+    + DateTime ReceivedAtUtc
+    + ConflictState State
+    + string Note
+}
+
+class IncomingLog {
+    - ConcurrentDictionary<(string, Guid), IncomingLogEntry> _entries
+    + AddDetected(SyncEntity, SyncEntity?, string)
+    + MarkResolved(string, Guid, string)
+    + GetDetected() : IReadOnlyList<IncomingLogEntry>
+    + TryGet(string, Guid, out IncomingLogEntry) : bool
+}
+
+' Интерфейсы для контекста
+interface IChangeLogStore {
+    + GetCursorAsync(string remoteAgentId) : Task<SyncCursor?>
+    + SetCursorAsync(string remoteAgentId, SyncCursor cursor) : Task
+    + GetChangesSinceAsync(string remoteAgentId, DateTime since) : Task<IEnumerable<ChangeBatch>>
+    + SaveBatchAsync(ChangeBatch batch) : Task
+    + HasAppliedAsync(Guid batchId) : Task<bool>
+    + MarkDeliveredAsync(Guid batchId) : Task
+}
+
+' Связи
+ChangeBatch "1" *-- "0..*" SyncEntity : содержит
+SyncEvent --> ChangeOperation : использует
+SyncEvent "1" -- "0..1" SyncEntity : восстанавливает (EntityId)
+SchemaDefinition "1" *-- "0..*" SchemaFieldDefinition : содержит
+SchemaFieldDefinition --> SchemaFieldType : тип
+IncomingLogEntry "1" -- "1" SyncEntity : Incoming
+IncomingLogEntry "0..1" -- "1" SyncEntity : LocalHeadAtDetection
+IncomingLogEntry --> ConflictState : состояние
+IncomingLog *-- IncomingLogEntry : хранит
+
+' Связи SyncCursor
+IChangeLogStore "1" -- "0..*" SyncCursor : хранит и управляет
+IChangeLogStore ..> ChangeBatch : использует для определения since
+SyncCursor ..> ChangeBatch : LastSyncTime >= batch.Timestamp\n(инкрементальная выборка)
+
+note right of SyncCursor
+  Курсор хранится в IChangeLogStore
+  с ключом remoteAgentId.
+  Используется SyncEngine при Pull/Push
+  для инкрементальной синхронизации.
+end note
+
+@enduml

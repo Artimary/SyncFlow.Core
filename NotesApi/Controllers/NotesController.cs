@@ -1,9 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using NotesApi.Models;
 using NotesApi.Services;
-using SyncFlow.Core.Abstractions;
-using SyncFlow.Core.Models;
-using System.Text.Json;
 
 namespace NotesApi.Controllers
 {
@@ -12,40 +9,16 @@ namespace NotesApi.Controllers
     public class NotesController : ControllerBase
     {
         private readonly INoteService _noteService;
-        private readonly IChangeLogStore _changeLogStore;
-        private readonly string _agentId;
 
-        public NotesController(INoteService noteService, IChangeLogStore changeLogStore, IConfiguration configuration)
+        public NotesController(INoteService noteService)
         {
             _noteService = noteService;
-            _changeLogStore = changeLogStore;
-            _agentId = configuration["AGENT_ID"] ?? "unknown-agent";
         }
 
         [HttpPost]
         public async Task<IActionResult> CreateNote([FromBody] CreateNoteRequest request)
         {
-            // 1. Сохранение в локальную базу данных через сервис
             var note = await _noteService.CreateNoteAsync(request.Title, request.Content);
-
-            // 2. Запись в локальный журнал изменений агента (changes.ndjson)
-            var batch = new ChangeBatch
-            {
-                Id = Guid.NewGuid(),
-                Timestamp = DateTime.UtcNow,
-                Changes = new List<SyncEntity>
-                {
-                    new SyncEntity
-                    {
-                        Id = note.Id,
-                        TypeName = "Note",
-                        Payload = JsonSerializer.Serialize(note),
-                        IsDeleted = false
-                    }
-                }
-            };
-            await _changeLogStore.SaveBatchAsync(batch);
-
             return CreatedAtAction(nameof(GetNote), new { id = note.Id }, note);
         }
 
@@ -55,24 +28,6 @@ namespace NotesApi.Controllers
             var note = await _noteService.UpdateNoteAsync(id, request.Title, request.Content);
             if (note == null)
                 return NotFound();
-
-            var batch = new ChangeBatch
-            {
-                Id = Guid.NewGuid(),
-                Timestamp = DateTime.UtcNow,
-                Changes = new List<SyncEntity>
-                {
-                    new SyncEntity
-                    {
-                        Id = note.Id,
-                        TypeName = "Note",
-                        Payload = JsonSerializer.Serialize(note),
-                        IsDeleted = false
-                    }
-                }
-            };
-            
-            await _changeLogStore.SaveBatchAsync(batch);
 
             return Ok(note);
         }
@@ -100,24 +55,6 @@ namespace NotesApi.Controllers
             var result = await _noteService.DeleteNoteAsync(id);
             if (!result)
                 return NotFound();
-
-            var batch = new ChangeBatch
-            {
-                Id = Guid.NewGuid(),
-                Timestamp = DateTime.UtcNow,
-                Changes = new List<SyncEntity>
-                {
-                    new SyncEntity
-                    {
-                        Id = id,
-                        TypeName = "Note",
-                        Payload = "{}",
-                        IsDeleted = true
-                    }
-                }
-            };
-            
-            await _changeLogStore.SaveBatchAsync(batch);
 
             return NoContent();
         }

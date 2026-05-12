@@ -1,70 +1,60 @@
+x-db-common: &db-common
+  image: postgres:16-alpine
+  environment: &db-env
+    POSTGRES_USER: postgres
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-your_strong_password}
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U postgres"]
+    interval: 5s
+    timeout: 5s
+    retries: 10
+  networks:
+    - notes-network
+  restart: unless-stopped
+  deploy:
+    resources:
+      limits:
+        cpus: "0.5"
+        memory: 1G
+
+x-agent-common: &agent-common
+  build:
+    context: .
+    dockerfile: NotesApi/Dockerfile
+  environment: &agent-env
+    ASPNETCORE_URLS: "http://+:8080"
+    ASPNETCORE_ENVIRONMENT: "Development"
+    SyncFlow__Enabled: "${SYNCFLOW_ENABLED:-true}"
+    SyncFlow__BackgroundSyncIntervalSeconds: "${SYNCFLOW_INTERVAL_SEC:-15}"
+    SyncFlow__MaxRetries: "${SYNCFLOW_MAX_RETRIES:-3}"
+    SyncFlow__DataRoot: "/app/SyncData"
+    Logging__LogLevel__Default: "Warning"
+    Logging__LogLevel__Microsoft: "Warning"
+    SyncFlow__ResetDatabaseOnStartup: "${SYNCFLOW_RESET_DB:-false}"
+  networks:
+    - notes-network
+  restart: unless-stopped
+  deploy:
+    resources:
+      limits:
+        cpus: "0.5"
+        memory: 512M
 
 services:
-  # База данных для Agent 1
+  # node1 (always up) - baseline or part of cluster
   db1:
-    image: postgres:16-alpine
+    <<: *db-common
     container_name: notes-db1
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: your_strong_password
+      <<: *db-env
       POSTGRES_DB: notesdb1
     ports:
       - "5441:5432"
     volumes:
       - postgres_data1:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-    networks:
-      - notes-network
 
-  # База данных для Agent 2
-  db2:
-    image: postgres:16-alpine
-    container_name: notes-db2
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: your_strong_password
-      POSTGRES_DB: notesdb2
-    ports:
-      - "5442:5432"
-    volumes:
-      - postgres_data2:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-    networks:
-      - notes-network
-
-  # База данных для Agent 3
-  db3:
-    image: postgres:16-alpine
-    container_name: notes-db3
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: your_strong_password
-      POSTGRES_DB: notesdb3
-    ports:
-      - "5443:5432"
-    volumes:
-      - postgres_data3:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-    networks:
-      - notes-network
-
-  # Agent 1
   agent1:
-    build:
-      context: .
-      dockerfile: NotesApi/Dockerfile
+    <<: *agent-common
     container_name: notes-agent1
     depends_on:
       db1:
@@ -72,23 +62,32 @@ services:
     ports:
       - "5001:8080"
     environment:
-      ASPNETCORE_URLS: "http://+:8080"
-      ASPNETCORE_ENVIRONMENT: Development
-      ConnectionStrings__DefaultConnection: "Host=db1;Port=5432;Database=notesdb1;Username=postgres;Password=your_strong_password;"
+      <<: *agent-env
+      ConnectionStrings__DefaultConnection: "Host=db1;Port=5432;Database=notesdb1;Username=postgres;Password=${POSTGRES_PASSWORD:-your_strong_password};"
       SyncFlow__AgentId: "agent-1"
-      SyncFlow__Peers__0: "http://agent2:8080"
-      SyncFlow__Peers__1: "http://agent3:8080"
+      SyncFlow__SelfUrl: "http://agent1:8080"
+      SyncFlow__ResetDatabaseOnStartup: "${SYNCFLOW_RESET_DB:-false}"
+      # SyncFlow__Peers: |
+      #   ["http://agent2:8080","http://agent3:8080","http://agent4:8080","http://agent5:8080","http://agent6:8080","http://agent7:8080","http://agent8:8080"]
     volumes:
       - agent1_sync:/app/SyncData
-    networks:
-      - notes-network
-    restart: on-failure
 
-  # Agent 2
+  # node2 - included in profiles scale2/scale4/scale8
+  db2:
+    <<: *db-common
+    profiles: ["scale2", "scale4", "scale8"]
+    container_name: notes-db2
+    environment:
+      <<: *db-env
+      POSTGRES_DB: notesdb2
+    ports:
+      - "5442:5432"
+    volumes:
+      - postgres_data2:/var/lib/postgresql/data
+
   agent2:
-    build:
-      context: .
-      dockerfile: NotesApi/Dockerfile
+    <<: *agent-common
+    profiles: ["scale2", "scale4", "scale8"]
     container_name: notes-agent2
     depends_on:
       db2:
@@ -96,23 +95,32 @@ services:
     ports:
       - "5002:8080"
     environment:
-      ASPNETCORE_URLS: "http://+:8080"
-      ASPNETCORE_ENVIRONMENT: Development
-      ConnectionStrings__DefaultConnection: "Host=db2;Port=5432;Database=notesdb2;Username=postgres;Password=your_strong_password;"
+      <<: *agent-env
+      ConnectionStrings__DefaultConnection: "Host=db2;Port=5432;Database=notesdb2;Username=postgres;Password=${POSTGRES_PASSWORD:-your_strong_password};"
       SyncFlow__AgentId: "agent-2"
-      SyncFlow__Peers__0: "http://agent1:8080"
-      SyncFlow__Peers__1: "http://agent3:8080"
+      SyncFlow__SelfUrl: "http://agent2:8080"
+      SyncFlow__ResetDatabaseOnStartup: "${SYNCFLOW_RESET_DB:-false}"
+      # SyncFlow__Peers: |
+      #   ["http://agent1:8080","http://agent3:8080","http://agent4:8080","http://agent5:8080","http://agent6:8080","http://agent7:8080","http://agent8:8080"]
     volumes:
       - agent2_sync:/app/SyncData
-    networks:
-      - notes-network
-    restart: on-failure
 
-  # Agent 3
+  # node3 & node4 - included in profiles scale4/scale8
+  db3:
+    <<: *db-common
+    profiles: ["scale4", "scale8"]
+    container_name: notes-db3
+    environment:
+      <<: *db-env
+      POSTGRES_DB: notesdb3
+    ports:
+      - "5443:5432"
+    volumes:
+      - postgres_data3:/var/lib/postgresql/data
+
   agent3:
-    build:
-      context: .
-      dockerfile: NotesApi/Dockerfile
+    <<: *agent-common
+    profiles: ["scale4", "scale8"]
     container_name: notes-agent3
     depends_on:
       db3:
@@ -120,25 +128,194 @@ services:
     ports:
       - "5003:8080"
     environment:
-      ASPNETCORE_URLS: "http://+:8080"
-      ASPNETCORE_ENVIRONMENT: Development
-      ConnectionStrings__DefaultConnection: "Host=db3;Port=5432;Database=notesdb3;Username=postgres;Password=your_strong_password;"
+      <<: *agent-env
+      ConnectionStrings__DefaultConnection: "Host=db3;Port=5432;Database=notesdb3;Username=postgres;Password=${POSTGRES_PASSWORD:-your_strong_password};"
       SyncFlow__AgentId: "agent-3"
-      SyncFlow__Peers__0: "http://agent1:8080"
-      SyncFlow__Peers__1: "http://agent2:8080"
+      SyncFlow__SelfUrl: "http://agent3:8080"
+      SyncFlow__ResetDatabaseOnStartup: "${SYNCFLOW_RESET_DB:-false}"
+      # SyncFlow__Peers: |
+      #   ["http://agent1:8080","http://agent2:8080","http://agent4:8080","http://agent5:8080","http://agent6:8080","http://agent7:8080","http://agent8:8080"]
     volumes:
       - agent3_sync:/app/SyncData
-    networks:
-      - notes-network
-    restart: on-failure
+
+  db4:
+    <<: *db-common
+    profiles: ["scale4", "scale8"]
+    container_name: notes-db4
+    environment:
+      <<: *db-env
+      POSTGRES_DB: notesdb4
+    ports:
+      - "5444:5432"
+    volumes:
+      - postgres_data4:/var/lib/postgresql/data
+
+  agent4:
+    <<: *agent-common
+    profiles: ["scale4", "scale8"]
+    container_name: notes-agent4
+    depends_on:
+      db4:
+        condition: service_healthy
+    ports:
+      - "5004:8080"
+    environment:
+      <<: *agent-env
+      ConnectionStrings__DefaultConnection: "Host=db4;Port=5432;Database=notesdb4;Username=postgres;Password=${POSTGRES_PASSWORD:-your_strong_password};"
+      SyncFlow__AgentId: "agent-4"
+      SyncFlow__SelfUrl: "http://agent4:8080"
+      SyncFlow__ResetDatabaseOnStartup: "${SYNCFLOW_RESET_DB:-false}"
+      # SyncFlow__Peers: |
+      #   ["http://agent1:8080","http://agent2:8080","http://agent3:8080","http://agent5:8080","http://agent6:8080","http://agent7:8080","http://agent8:8080"]
+    volumes:
+      - agent4_sync:/app/SyncData
+
+  # nodes 5..8 - included only in profile scale8
+  db5:
+    <<: *db-common
+    profiles: ["scale8"]
+    container_name: notes-db5
+    environment:
+      <<: *db-env
+      POSTGRES_DB: notesdb5
+    ports:
+      - "5445:5432"
+    volumes:
+      - postgres_data5:/var/lib/postgresql/data
+
+  agent5:
+    <<: *agent-common
+    profiles: ["scale8"]
+    container_name: notes-agent5
+    depends_on:
+      db5:
+        condition: service_healthy
+    ports:
+      - "5005:8080"
+    environment:
+      <<: *agent-env
+      ConnectionStrings__DefaultConnection: "Host=db5;Port=5432;Database=notesdb5;Username=postgres;Password=${POSTGRES_PASSWORD:-your_strong_password};"
+      SyncFlow__AgentId: "agent-5"
+      SyncFlow__SelfUrl: "http://agent5:8080"
+      SyncFlow__ResetDatabaseOnStartup: "${SYNCFLOW_RESET_DB:-false}"
+      # SyncFlow__Peers: |
+      #   ["http://agent1:8080","http://agent2:8080","http://agent3:8080","http://agent4:8080","http://agent6:8080","http://agent7:8080","http://agent8:8080"]
+    volumes:
+      - agent5_sync:/app/SyncData
+
+  db6:
+    <<: *db-common
+    profiles: ["scale8"]
+    container_name: notes-db6
+    environment:
+      <<: *db-env
+      POSTGRES_DB: notesdb6
+    ports:
+      - "5446:5432"
+    volumes:
+      - postgres_data6:/var/lib/postgresql/data
+
+  agent6:
+    <<: *agent-common
+    profiles: ["scale8"]
+    container_name: notes-agent6
+    depends_on:
+      db6:
+        condition: service_healthy
+    ports:
+      - "5006:8080"
+    environment:
+      <<: *agent-env
+      ConnectionStrings__DefaultConnection: "Host=db6;Port=5432;Database=notesdb6;Username=postgres;Password=${POSTGRES_PASSWORD:-your_strong_password};"
+      SyncFlow__AgentId: "agent-6"
+      SyncFlow__SelfUrl: "http://agent6:8080"
+      SyncFlow__ResetDatabaseOnStartup: "${SYNCFLOW_RESET_DB:-false}"
+      # SyncFlow__Peers: |
+      #   ["http://agent1:8080","http://agent2:8080","http://agent3:8080","http://agent4:8080","http://agent5:8080","http://agent7:8080","http://agent8:8080"]
+    volumes:
+      - agent6_sync:/app/SyncData
+
+  db7:
+    <<: *db-common
+    profiles: ["scale8"]
+    container_name: notes-db7
+    environment:
+      <<: *db-env
+      POSTGRES_DB: notesdb7
+    ports:
+      - "5447:5432"
+    volumes:
+      - postgres_data7:/var/lib/postgresql/data
+
+  agent7:
+    <<: *agent-common
+    profiles: ["scale8"]
+    container_name: notes-agent7
+    depends_on:
+      db7:
+        condition: service_healthy
+    ports:
+      - "5007:8080"
+    environment:
+      <<: *agent-env
+      ConnectionStrings__DefaultConnection: "Host=db7;Port=5432;Database=notesdb7;Username=postgres;Password=${POSTGRES_PASSWORD:-your_strong_password};"
+      SyncFlow__AgentId: "agent-7"
+      SyncFlow__SelfUrl: "http://agent7:8080"
+      SyncFlow__ResetDatabaseOnStartup: "${SYNCFLOW_RESET_DB:-false}"
+      # SyncFlow__Peers: |
+      #   ["http://agent1:8080","http://agent2:8080","http://agent3:8080","http://agent4:8080","http://agent5:8080","http://agent6:8080","http://agent8:8080"]
+    volumes:
+      - agent7_sync:/app/SyncData
+
+  db8:
+    <<: *db-common
+    profiles: ["scale8"]
+    container_name: notes-db8
+    environment:
+      <<: *db-env
+      POSTGRES_DB: notesdb8
+    ports:
+      - "5448:5432"
+    volumes:
+      - postgres_data8:/var/lib/postgresql/data
+
+  agent8:
+    <<: *agent-common
+    profiles: ["scale8"]
+    container_name: notes-agent8
+    depends_on:
+      db8:
+        condition: service_healthy
+    ports:
+      - "5008:8080"
+    environment:
+      <<: *agent-env
+      ConnectionStrings__DefaultConnection: "Host=db8;Port=5432;Database=notesdb8;Username=postgres;Password=${POSTGRES_PASSWORD:-your_strong_password};"
+      SyncFlow__AgentId: "agent-8"
+      SyncFlow__SelfUrl: "http://agent8:8080"
+      SyncFlow__ResetDatabaseOnStartup: "${SYNCFLOW_RESET_DB:-false}"
+      # SyncFlow__Peers: |
+      #   ["http://agent1:8080","http://agent2:8080","http://agent3:8080","http://agent4:8080","http://agent5:8080","http://agent6:8080","http://agent7:8080"]
+    volumes:
+      - agent8_sync:/app/SyncData
 
 volumes:
   postgres_data1:
   postgres_data2:
   postgres_data3:
+  postgres_data4:
+  postgres_data5:
+  postgres_data6:
+  postgres_data7:
+  postgres_data8:
   agent1_sync:
   agent2_sync:
   agent3_sync:
+  agent4_sync:
+  agent5_sync:
+  agent6_sync:
+  agent7_sync:
+  agent8_sync:
 
 networks:
   notes-network:

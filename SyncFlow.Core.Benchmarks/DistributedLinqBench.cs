@@ -45,5 +45,6 @@ public class DistributedLinqBench
 
 public static class Program
 {
-    public static void Main(string[] args) => BenchmarkRunner.Run<DistributedLinqBench>();
+    public static void Main(string[] args)
+        => BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
 }

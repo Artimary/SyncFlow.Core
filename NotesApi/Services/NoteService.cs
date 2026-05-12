@@ -1,86 +1,70 @@
-using Microsoft.EntityFrameworkCore;
-using NotesApi.Data;
 using NotesApi.Models;
-using SyncFlow.Core.ChangeTracking;
-using SyncFlow.Core.Models;
-using System;
-using System.Collections.Generic;
-using System.Threading.Tasks;
+using SyncFlow.Core.Abstractions;
 
-namespace NotesApi.Services
+namespace NotesApi.Services;
+
+public interface INoteService
 {
-    public interface INoteService
+    Task<Note> CreateNoteAsync(string title, string content);
+    Task<Note?> GetNoteAsync(Guid id);
+    Task<IEnumerable<Note>> GetAllNotesAsync();
+    Task<Note?> UpdateNoteAsync(Guid id, string title, string content);
+    Task<bool> DeleteNoteAsync(Guid id);
+}
+
+public sealed class NoteService : INoteService
+{
+    private readonly ISyncRepository<Note> _syncRepository;
+
+    public NoteService(ISyncRepository<Note> syncRepository)
     {
-        Task<Note> CreateNoteAsync(string title, string content);
-        Task<Note?> GetNoteAsync(Guid id);
-        Task<IEnumerable<Note>> GetAllNotesAsync();
-        Task<Note?> UpdateNoteAsync(Guid id, string title, string content);
-        Task<bool> DeleteNoteAsync(Guid id);
+        _syncRepository = syncRepository;
     }
 
-    public class NoteService : INoteService
+    public async Task<Note> CreateNoteAsync(string title, string content)
     {
-        private readonly AppDbContext _context;
+        var now = DateTime.UtcNow;
 
-        public NoteService(AppDbContext context)
+        var note = new Note
         {
-            _context = context;
-        }
+            Id = Guid.NewGuid(),
+            Title = title,
+            Content = content,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
 
-        public async Task<Note> CreateNoteAsync(string title, string content)
-        {
-            var note = new Note
-            {
-                Id = Guid.NewGuid(),
-                Title = title,
-                Content = content,
-                CreatedAt = DateTime.UtcNow,
-                UpdatedAt = DateTime.UtcNow,
-                SchemaVersion = 1
-            };
+        await _syncRepository.AddAsync(note);
+        return note;
+    }
 
-            _context.Notes.Add(note);
-            await _context.SaveChangesAsync();
+    public Task<Note?> GetNoteAsync(Guid id)
+        => _syncRepository.GetByIdAsync(id);
 
-            return note;
-        }
+    public Task<IEnumerable<Note>> GetAllNotesAsync()
+        => _syncRepository.GetAllAsync();
 
-        public async Task<Note?> GetNoteAsync(Guid id)
-        {
-            return await _context.Notes
-                .FirstOrDefaultAsync(n => n.Id == id);
-        }
+    public async Task<Note?> UpdateNoteAsync(Guid id, string title, string content)
+    {
+        var note = await _syncRepository.GetByIdAsync(id);
+        if (note is null)
+            return null;
 
-        public async Task<IEnumerable<Note>> GetAllNotesAsync()
-        {
-            return await _context.Notes.ToListAsync();
-        }
+        note.Title = title;
+        note.Content = content;
+        note.UpdatedAt = DateTime.UtcNow;
 
-        public async Task<Note?> UpdateNoteAsync(Guid id, string title, string content)
-        {
-            var note = await _context.Notes.FirstOrDefaultAsync(n => n.Id == id);
-            if (note == null) return null;
+        await _syncRepository.UpdateAsync(note);
+        return note;
+    }
 
-            note.Title = title;
-            note.Content = content;
-            note.UpdatedAt = DateTime.UtcNow;
-            
-            // note.SchemaVersion++; // УДАЛИТЬ или закомментировать
+    public async Task<bool> DeleteNoteAsync(Guid id)
+    {
+        var note = await _syncRepository.GetByIdAsync(id);
+        if (note is null)
+            return false;
 
-            await _context.SaveChangesAsync();
-
-            return note;
-        }
-
-        public async Task<bool> DeleteNoteAsync(Guid id)
-        {
-            var note = await _context.Notes.FirstOrDefaultAsync(n => n.Id == id);
-            if (note == null) return false;
-
-            _context.Notes.Remove(note);
-            await _context.SaveChangesAsync();
-
-            return true;
-        }
+        await _syncRepository.DeleteAsync(id);
+        return true;
     }
 }

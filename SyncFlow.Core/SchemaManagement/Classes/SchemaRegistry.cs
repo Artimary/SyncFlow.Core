@@ -23,14 +23,22 @@ public sealed class SchemaRegistry : ISchemaManager
 
     public void Register(SchemaDefinition definition)
     {
-        var versions = _schemas.GetOrAdd(definition.TypeName, _ => new ConcurrentDictionary<int, SchemaDefinition>());
+        var key = NormalizeTypeName(definition.TypeName);
+        definition.TypeName = key;
+
+        var versions = _schemas.GetOrAdd(key, _ => new ConcurrentDictionary<int, SchemaDefinition>());
         versions[definition.Version] = definition;
     }
 
     public SchemaDefinition? Get(string typeName, int? version = null)
     {
-        if (!_schemas.TryGetValue(typeName, out var versions) || versions.Count == 0) return null;
-        if (version.HasValue) return versions.GetValueOrDefault(version.Value);
+        var key = NormalizeTypeName(typeName);
+
+        if (!_schemas.TryGetValue(key, out var versions) || versions.Count == 0)
+            return null;
+
+        if (version.HasValue)
+            return versions.GetValueOrDefault(version.Value);
 
         var maxVersion = versions.Keys.Max();
         return versions.GetValueOrDefault(maxVersion);
@@ -38,7 +46,11 @@ public sealed class SchemaRegistry : ISchemaManager
 
     public int? GetLatestVersion(string typeName)
     {
-        if (!_schemas.TryGetValue(typeName, out var versions) || versions.Count == 0) return null;
+        var key = NormalizeTypeName(typeName);
+
+        if (!_schemas.TryGetValue(key, out var versions) || versions.Count == 0)
+            return null;
+
         return versions.Keys.Max();
     }
 
@@ -49,7 +61,7 @@ public sealed class SchemaRegistry : ISchemaManager
 
         if (schema is null)
         {
-            errors = [$"Schema '{typeName}' v{version} is not registered."];
+            errors = [$"Schema '{NormalizeTypeName(typeName)}' v{version} is not registered."];
             return false;
         }
 
@@ -66,9 +78,7 @@ public sealed class SchemaRegistry : ISchemaManager
             if (!hasField || node is null) continue;
 
             if (!IsNodeCompatible(node, fieldDef))
-            {
                 list.Add($"Field '{fieldName}' has incompatible type.");
-            }
         }
 
         errors = list;
@@ -79,7 +89,7 @@ public sealed class SchemaRegistry : ISchemaManager
     {
         var schema = new SchemaDefinition
         {
-            TypeName = typeName ?? clrType.Name,
+            TypeName = NormalizeTypeName(typeName ?? clrType.FullName ?? clrType.Name),
             Version = version,
             ClrTypeName = clrType.AssemblyQualifiedName
         };
@@ -106,7 +116,13 @@ public sealed class SchemaRegistry : ISchemaManager
 
     private static bool IsNullable(PropertyInfo p)
     {
-        if (!p.PropertyType.IsValueType) return Nullability.Create(p).WriteState == NullabilityState.Nullable;
+        if (!p.PropertyType.IsValueType)
+        {
+            // thread-safe
+            var nullability = new NullabilityInfoContext();
+            return nullability.Create(p).WriteState == NullabilityState.Nullable;
+        }
+
         return Nullable.GetUnderlyingType(p.PropertyType) is not null;
     }
 
@@ -155,5 +171,15 @@ public sealed class SchemaRegistry : ISchemaManager
             SchemaFieldType.Object => node is JsonObject,
             _ => true
         };
+    }
+
+    private static string NormalizeTypeName(string typeName)
+    {
+        if (string.IsNullOrWhiteSpace(typeName))
+            return typeName;
+
+        // AssemblyQualifiedName -> FullName
+        var noAssembly = typeName.Split(',')[0].Trim();
+        return noAssembly.Replace('+', '+'); // оставляем вложенные типы в CLR-формате
     }
 }

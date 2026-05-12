@@ -1,6 +1,13 @@
 */bin
 */obj
 */out
-BenchmarksDotNet.Artifacts/
+*/BenchmarkDotNet.Artifacts
 .vscode/
 *.log
+*.logs
+*.db
+*.sqlite
+old-docker-compose.yml
+*/artifacts
+*/results
+*/Migrations

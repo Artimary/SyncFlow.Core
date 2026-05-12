@@ -1,0 +1,26 @@
+@startuml
+
+top to bottom direction
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam defaultFontName Segoe UI
+skinparam nodesep 20
+skinparam ranksep 70
+
+  package "Dynamic Model Management Subsystem" as DMM {
+    component "Schema Registry\n(ISchemaManager)" as SchemaReg
+    component "Schema Migration Manager" as SchemaMig
+    component "Dynamic Entity Mapper\n(IDynamicEntityMapper)" as Mapper
+    component "LINQ Provider" as Linq
+    component "Schema Definition\n(metadata/versioning)" as SchemaDef
+  }
+
+
+
+' Dynamic model subsystem flow
+SchemaReg --> SchemaDef : create/update version
+SchemaReg --> SchemaMig : detect schema diff
+SchemaMig --> Mapper : migration rules
+Linq --> Mapper : projection/filter map
+
+@enduml

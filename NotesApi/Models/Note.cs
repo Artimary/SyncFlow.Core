@@ -1,12 +1,15 @@
-using SyncFlow.Core.Models;
-
 namespace NotesApi.Models
 {
     /// <summary>
-    /// Модель заметки, наследующая синхронизируемые поля
+    /// Модель заметки.
     /// </summary>
-    public sealed record Note : SyncEntity
+    public sealed record Note
     {
+        /// <summary>
+        /// Идентификатор заметки
+        /// </summary>
+        public Guid Id { get; set; }
+
         /// <summary>
         /// Заголовок заметки
         /// </summary>
@@ -25,6 +28,6 @@ namespace NotesApi.Models
         /// <summary>
         /// Дата последнего обновления
         /// </summary>
-        public new DateTime UpdatedAt { get; set; }
+        public DateTime UpdatedAt { get; set; }
     }
 }

@@ -31,10 +31,10 @@ public class SchemaRegistryTests
         var schema = registry.Register<TestModelV1>(version: 1);
 
         Assert.NotNull(schema);
-        Assert.Equal(nameof(TestModelV1), schema.TypeName);
+        Assert.Equal(typeof(TestModelV1).FullName, schema.TypeName);
         Assert.Equal(1, schema.Version);
 
-        var latest = registry.Get(nameof(TestModelV1));
+        var latest = registry.Get(typeof(TestModelV1).FullName!);
         Assert.NotNull(latest);
         Assert.Equal(1, latest!.Version);
     }
@@ -157,5 +157,22 @@ public class SchemaRegistryTests
 
         Assert.True(ok);
         Assert.Empty(errors);
+    }
+
+    [Fact]
+    public void Register_WithExplicitAssemblyQualifiedTypeName_ShouldBeAccessibleBySameKey()
+    {
+        var registry = new SchemaRegistry();
+        var aqn = typeof(TestModelV1).AssemblyQualifiedName!;
+        var canonical = typeof(TestModelV1).FullName!;
+
+        var schema = registry.Register<TestModelV1>(version: 3, typeName: aqn);
+
+        Assert.Equal(canonical, schema.TypeName);
+
+        var fetched = registry.Get(aqn, 3);
+        Assert.NotNull(fetched);
+        Assert.Equal(canonical, fetched!.TypeName);
+        Assert.Equal(3, fetched.Version);
     }
 }

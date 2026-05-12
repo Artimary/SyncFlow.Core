@@ -20,7 +20,18 @@ public class HttpTransportTests
             {
                 Id = Guid.NewGuid(),
                 Timestamp = DateTime.UtcNow,
-                Changes = [new SyncEntity { Id = Guid.NewGuid(), Payload = "{}" }]
+                Changes = new List<SyncEntity>
+                {
+                    new SyncEntity 
+                    { 
+                        Id = Guid.NewGuid(), 
+                        TypeName = "Note",
+                        SchemaVersion = 1,
+                        Payload = "{}",
+                        UpdatedAt = DateTime.UtcNow,
+                        IsDeleted = false
+                    }
+                }
             };
 
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
@@ -35,7 +46,8 @@ public class HttpTransportTests
         var result = await transport.PullAsync(new Uri("http://peer1:8080"), DateTime.UtcNow.AddMinutes(-1));
 
         Assert.NotNull(result);
-        Assert.Single(result!.Changes);
+        Assert.NotNull(result!.Changes);
+        Assert.Single(result.Changes);
     }
 
     [Fact]
@@ -48,7 +60,17 @@ public class HttpTransportTests
             called = true;
             Assert.Equal(HttpMethod.Post, req.Method);
             Assert.Equal("/api/sync/apply", req.RequestUri!.AbsolutePath);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+
+            // ✅ Вернуть корректный JSON с applied > 0
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new
+                {
+                    applied = 1,
+                    total = 1,
+                    alreadyApplied = false
+                })
+            });
         });
 
         var transport = new HttpTransport(new HttpClient(handler));
@@ -57,7 +79,18 @@ public class HttpTransportTests
         {
             Id = Guid.NewGuid(),
             Timestamp = DateTime.UtcNow,
-            Changes = []
+            Changes = new List<SyncEntity>
+            {
+                new SyncEntity
+                {
+                    Id = Guid.NewGuid(),
+                    TypeName = "Note",
+                    SchemaVersion = 1,
+                    Payload = "{}",
+                    UpdatedAt = DateTime.UtcNow,
+                    IsDeleted = false
+                }
+            }
         });
 
         Assert.True(called);

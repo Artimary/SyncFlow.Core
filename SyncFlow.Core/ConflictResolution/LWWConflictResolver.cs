@@ -3,23 +3,22 @@ using SyncFlow.Core.Models;
 
 namespace SyncFlow.Core.ConflictResolution;
 
-public class LWWConflictResolver : IConflictResolver<SyncEntity>
+public class LWWConflictResolver<T> : IConflictResolver<T> where T : SyncEntity
 {
-    public SyncEntity Resolve(SyncEntity? local, SyncEntity incoming)
+    public T Resolve(T? local, T incoming)
     {
-        // Если локальной версии нет, входящая побеждает (это новая запись)
+        // Если локальной версии нет, входящая побеждает (новая запись)
         if (local is null)
-        {
             return incoming;
-        }
 
-        // Если временные метки равны, используем ID для детерминизма
-        if (incoming.UpdatedAt == local.UpdatedAt)
-        {
-            return incoming.Id.CompareTo(local.Id) > 0 ? incoming : local;
-        }
+        // Last Write Wins
+        if (incoming.UpdatedAt > local.UpdatedAt)
+            return incoming;
 
-        // Побеждает версия с более поздней датой обновления (Last Write Wins)
-        return incoming.UpdatedAt > local.UpdatedAt ? incoming : local;
+        if (incoming.UpdatedAt < local.UpdatedAt)
+            return local;
+
+        // При равных timestamp — детерминированно выбираем входящую
+        return incoming;
     }
 }

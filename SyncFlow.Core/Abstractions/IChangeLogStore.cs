@@ -11,5 +11,5 @@ public interface IChangeLogStore
     Task SetCursorAsync(string remoteAgentId, SyncCursor cursor, CancellationToken ct = default);
 
     Task<bool> HasAppliedAsync(Guid batchId, CancellationToken ct = default);
-    Task MarkDeliveredAsync(Guid batchId, CancellationToken ct = default);
+    Task MarkDeliveredAsync(string remoteAgentId, Guid batchId, CancellationToken ct = default);
 }

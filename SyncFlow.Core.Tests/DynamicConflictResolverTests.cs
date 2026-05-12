@@ -91,6 +91,41 @@ public sealed class DynamicConflictResolverTests
     }
 
     [Fact]
+    public void Resolve_IncomingTombstoneOlderThanLocalUpdate_ShouldNotDelete()
+    {
+        var migrationManager = CreateMigrationManager();
+        var resolver = new DynamicConflictResolver(migrationManager);
+
+        var now = DateTime.UtcNow;
+
+        var local = new SyncEntity
+        {
+            Id = Guid.NewGuid(),
+            TypeName = "TaskItem",
+            SchemaVersion = 2,
+            Payload = """{"Title":"Local","Priority":"High"}""",
+            UpdatedAt = now,
+            IsDeleted = false
+        };
+
+        var incoming = new SyncEntity
+        {
+            Id = local.Id,
+            TypeName = "TaskItem",
+            SchemaVersion = 2,
+            Payload = """{}""",
+            UpdatedAt = now.AddMinutes(-5),
+            IsDeleted = true
+        };
+
+        var resolved = resolver.Resolve(local, incoming);
+
+        resolved.Should().NotBeNull();
+        resolved.IsDeleted.Should().BeFalse();
+        resolved.UpdatedAt.Should().Be(local.UpdatedAt);
+    }
+
+    [Fact]
     public void Resolve_Should_Throw_When_Entity_Type_Or_Id_Differs()
     {
         var migrationManager = CreateMigrationManager();
@@ -118,6 +153,81 @@ public sealed class DynamicConflictResolverTests
 
         act.Should().Throw<InvalidOperationException>()
             .WithMessage("*same entity id/type*");
+    }
+
+    [Fact]
+    public void Resolve_IncomingDeleteNewerThanLocalUpdate_ShouldWinAndDelete()
+    {
+        var migrationManager = CreateMigrationManager();
+        var resolver = new DynamicConflictResolver(migrationManager);
+
+        var now = DateTime.UtcNow;
+
+        var local = new SyncEntity
+        {
+            Id = Guid.NewGuid(),
+            TypeName = "TaskItem",
+            SchemaVersion = 2,
+            Payload = """{"Title":"Local","Priority":"High"}""",
+            UpdatedAt = now.AddMinutes(-5),
+            IsDeleted = false
+        };
+
+        var incoming = new SyncEntity
+        {
+            Id = local.Id,
+            TypeName = "TaskItem",
+            SchemaVersion = 1,
+            Payload = """{}""",
+            UpdatedAt = now,
+            IsDeleted = true
+        };
+
+        var resolved = resolver.Resolve(local, incoming);
+
+        resolved.Should().NotBeNull();
+        resolved.IsDeleted.Should().BeTrue();
+        resolved.UpdatedAt.Should().Be(incoming.UpdatedAt);
+        resolved.SchemaVersion.Should().Be(2);
+    }
+
+    [Fact]
+    public void Resolve_WhenSchemaVersionsDiffer_ShouldUpgradeToMaxVersion()
+    {
+        var migrationManager = CreateMigrationManager();
+        var resolver = new DynamicConflictResolver(migrationManager);
+
+        var now = DateTime.UtcNow;
+
+        var local = new SyncEntity
+        {
+            Id = Guid.NewGuid(),
+            TypeName = "TaskItem",
+            SchemaVersion = 2,
+            Payload = """{"Title":"Local","Priority":"High"}""",
+            UpdatedAt = now.AddMinutes(-10),
+            IsDeleted = false
+        };
+
+        var incoming = new SyncEntity
+        {
+            Id = local.Id,
+            TypeName = "TaskItem",
+            SchemaVersion = 1,
+            Payload = """{"Title":"Incoming"}""",
+            UpdatedAt = now,
+            IsDeleted = false
+        };
+
+        var resolved = resolver.Resolve(local, incoming);
+
+        resolved.Should().NotBeNull();
+        resolved.SchemaVersion.Should().Be(2);
+
+        var payload = ReadPayload(resolved);
+        payload["Title"].GetString().Should().Be("Incoming");
+        payload["Priority"].GetString().Should().Be("High");
+        resolved.IsDeleted.Should().BeFalse();
     }
 
     private static SchemaMigrationManager CreateMigrationManager()

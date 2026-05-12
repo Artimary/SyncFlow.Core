@@ -1,6 +1,124 @@
-@NotesApi_HostAddress = http://localhost:5193
+@NotesApi_HostAddress = http://localhost:5001
+# For local launchSettings.json use http://localhost:5193
 
-GET {{NotesApi_HostAddress}}/weatherforecast/
+GET {{NotesApi_HostAddress}}/health
 Accept: application/json
 
 ###
+
+GET {{NotesApi_HostAddress}}/api/agent-info
+Accept: application/json
+
+###
+
+GET {{NotesApi_HostAddress}}/api/debug/residents/count
+Accept: application/json
+
+###
+
+POST {{NotesApi_HostAddress}}/api/debug/residents
+Content-Type: application/json
+
+{
+  "fullName": "Иванов Иван Иванович",
+  "address": "Москва, ул. Тверская, 1"
+}
+
+###
+
+PUT {{NotesApi_HostAddress}}/api/debug/residents/11111111-1111-1111-1111-111111111111
+Content-Type: application/json
+
+{
+  "fullName": "Петров Пётр Петрович",
+  "address": "СПб, Невский пр., 10"
+}
+
+###
+
+GET {{NotesApi_HostAddress}}/api/debug/residents/11111111-1111-1111-1111-111111111111
+Accept: application/json
+
+###
+
+POST {{NotesApi_HostAddress}}/api/debug/residents/bulk
+Content-Type: application/json
+
+{
+  "count": 1000,
+  "batchSize": 250,
+  "fullNamePrefix": "Resident",
+  "addressPrefix": "Address"
+}
+
+###
+
+DELETE {{NotesApi_HostAddress}}/api/debug/residents/11111111-1111-1111-1111-111111111111
+
+###
+
+GET {{NotesApi_HostAddress}}/api/debug/notes/count
+Accept: application/json
+
+###
+
+POST {{NotesApi_HostAddress}}/api/debug/notes
+Content-Type: application/json
+
+{
+  "title": "Conflict A",
+  "content": "payload A",
+  "createdAtUtc": "2026-05-11T10:00:00Z",
+  "updatedAtUtc": "2026-05-11T10:00:00Z"
+}
+
+###
+
+PUT {{NotesApi_HostAddress}}/api/debug/notes/22222222-2222-2222-2222-222222222222
+Content-Type: application/json
+
+{
+  "title": "Conflict B",
+  "content": "payload B",
+  "createdAtUtc": "2026-05-11T10:00:00Z",
+  "updatedAtUtc": "2026-05-11T10:05:00Z"
+}
+
+###
+
+GET {{NotesApi_HostAddress}}/api/debug/notes/22222222-2222-2222-2222-222222222222
+Accept: application/json
+
+###
+
+DELETE {{NotesApi_HostAddress}}/api/debug/notes/22222222-2222-2222-2222-222222222222
+
+###
+
+GET {{NotesApi_HostAddress}}/api/notes
+Accept: application/json
+
+###
+
+POST {{NotesApi_HostAddress}}/api/notes
+Content-Type: application/json
+
+{
+  "title": "Regular note",
+  "content": "Created through INoteService"
+}
+
+###
+
+GET {{NotesApi_HostAddress}}/api/sync/peers
+Accept: application/json
+
+###
+
+POST {{NotesApi_HostAddress}}/api/debug/sync/pull?peer=http://agent2:8080
+Accept: application/json
+
+###
+
+POST {{NotesApi_HostAddress}}/api/debug/sync/push?peer=http://agent2:8080
+Accept: application/json

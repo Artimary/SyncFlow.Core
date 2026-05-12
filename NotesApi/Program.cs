@@ -1,34 +1,30 @@
 using System.Reflection;
+using System.Data.Common;
+using Npgsql;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
 using NotesApi.Data;
 using NotesApi.Models;
 using NotesApi.Services;
+using SyncFlow.Core;
 using SyncFlow.Core.Abstractions;
-using SyncFlow.Core.ChangeTracking;
-using SyncFlow.Core.Providers;
-using SyncFlow.Core.ConflictResolution;
-using SyncFlow.Core.Sync;
-using SyncFlow.Core.SchemaManagement.Interfaces;
-using SyncFlow.Core.SchemaManagement.Classes;
-using SyncFlow.Core.Models;
-using System.Text.Json;
+using SyncFlow.Core.Transport;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowAll", policy =>
-    {
         policy.AllowAnyOrigin()
               .AllowAnyMethod()
-              .AllowAnyHeader();
-    });
+              .AllowAnyHeader());
 });
 
-builder.Services.AddControllers();
+builder.WebHost.UseUrls("http://+:8080");
 
+builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
+
 builder.Services.AddSwaggerGen(c =>
 {
     c.SwaggerDoc("v1", new OpenApiInfo
@@ -68,155 +64,177 @@ builder.Services.AddSwaggerGen(c =>
                     Id = "Bearer"
                 }
             },
-            new string[] { }
+            Array.Empty<string>()
         }
     });
 
-    // Загрузка XML-комментариев
     try
     {
         var xmlFile = $"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
         var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
-
         if (File.Exists(xmlPath))
-        {
             c.IncludeXmlComments(xmlPath);
-        }
     }
-    catch (Exception ex)
-    {
-        Console.WriteLine($"Error loading XML documentation: {ex.Message}");
-    }
+    catch { }
 
-    // Группировка по тегам
     c.TagActionsBy(api =>
     {
-        if (api.ActionDescriptor is Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor controllerActionDescriptor)
-        {
-            return new[] { controllerActionDescriptor.ControllerName.Replace("Controller", "") };
-        }
+        if (api.ActionDescriptor is Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor cad)
+            return new[] { cad.ControllerName.Replace("Controller", "") };
+
         return new[] { "Ungrouped" };
     });
 
-    c.DocInclusionPredicate((name, api) => true);
+    c.DocInclusionPredicate((_, _) => true);
 });
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-builder.Services.AddScoped<INoteService, NoteService>();
+var syncEnabled = builder.Configuration.GetValue<bool>("SyncFlow:Enabled");
 
-// --- ИНТЕГРАЦИЯ SYNCFLOW ---
-string agentId = builder.Configuration["SyncFlow:AgentId"] ?? "agent-1";
-string syncDataPath = Path.Combine(Directory.GetCurrentDirectory(), "SyncData", "changes.ndjson");
-if (!Directory.Exists(Path.GetDirectoryName(syncDataPath)))
-    Directory.CreateDirectory(Path.GetDirectoryName(syncDataPath)!);
-
-// Гарантируем, что файл существует и имеет корректный JSON-массив по умолчанию
-if (!File.Exists(syncDataPath))
+if (syncEnabled)
 {
-    File.WriteAllText(syncDataPath, "[]");
+    builder.Services.AddScoped<IEntityAdapter<Note>, EfGenericAdapter<Note>>();
+    builder.Services.AddScoped<IEntityAdapter<Resident>, EfGenericAdapter<Resident>>();
+
+    builder.Services.AddSyncFlow(builder.Configuration);
+
+    builder.Services.AddScoped<INoteService, NoteService>();
+    builder.Services.AddScoped<IResidentService, SyncResidentService>();
 }
-
-builder.Services.AddSingleton<IChangeLogStore>(sp =>
+else
 {
-    try
-    {
-        return new FileChangeLogStore(syncDataPath);
-    }
-    catch (JsonException)
-    {
-        var backupPath = $"{syncDataPath}.broken.{DateTime.UtcNow:yyyyMMddHHmmss}.bak";
-        File.Copy(syncDataPath, backupPath, overwrite: true);
-        File.WriteAllText(syncDataPath, "[]");
-        return new FileChangeLogStore(syncDataPath);
-    }
-});
-builder.Services.AddScoped<IEntityAdapter<Note>, EfGenericAdapter<Note>>();
-// Регистрируем fallback-адаптер для базовых SyncEntity
-// Если GenericAdapter поддерживает SyncEntity напрямую (и он есть в DbContext), используйте его.
-// Иначе можно временно отдавать null или заглушку, если ServerlessSync это позволяет:
-builder.Services.AddScoped<IEntityAdapter<SyncEntity>>(sp => 
-    new EfGenericAdapter<SyncEntity>(sp.GetRequiredService<AppDbContext>()));
-
-// Для ServerlessSync требуются эти зависимости:
-builder.Services.AddSingleton<ISchemaManager, SchemaRegistry>(); 
-
-// Для ServerlessSync требуются эти зависимости:
-builder.Services.AddSingleton<ISchemaManager, SchemaRegistry>(); 
-builder.Services.AddSingleton<SchemaMigrationManager>();
-builder.Services.AddSingleton<DynamicConflictResolver>();
-
-builder.Services.AddScoped<ChangeTracker>(sp =>
-{
-    var store = sp.GetRequiredService<IChangeLogStore>();
-    return new ChangeTracker(store); 
-});
-
-// builder.Services.AddSingleton<IConflictResolver<Note>>(sp => 
-//     (IConflictResolver<Note>)(object)new LWWConflictResolver());\
-builder.Services.AddScoped<IConflictResolver<SyncEntity>, LWWConflictResolver>();
-builder.Services.AddScoped<IConflictResolver<Note>, NoteConflictResolverAdapter>();
-
-builder.Services.AddHttpClient<HttpTransport>();
-builder.Services.AddScoped<ISyncTransport>(sp => sp.GetRequiredService<HttpTransport>());
-
-// Исправление: явно передаем параметры (string agentId), которые контейнер не может разрешить сам
-builder.Services.AddScoped<SyncEngine<Note>>(sp => 
-    ActivatorUtilities.CreateInstance<SyncEngine<Note>>(sp, agentId));
-
-builder.Services.AddSingleton<IncomingLog>();
-
-// Регистрируем ServerlessSync (если он требует IEntityAdapter<SyncEntity>, можно добавить нужный каст в фабрику, 
-// если он резолвится сам, то ActivatorUtilities поможет)
-builder.Services.AddScoped<ServerlessSync>(sp => 
-    ActivatorUtilities.CreateInstance<ServerlessSync>(sp));
-
-// --- КОНЕЦ ИНТЕГРАЦИИ SYNCFLOW ---
+    builder.Services.AddScoped<INoteService, EfNoteService>();
+    builder.Services.AddScoped<IResidentService, EfResidentService>();
+}
 
 var app = builder.Build();
 
-// ===== АВТОМАТИЧЕСКОЕ СОЗДАНИЕ СХЕМЫ БД =====
-Console.WriteLine("=== Starting database initialization ===");
-using (var scope = app.Services.CreateScope())
+await InitializeDatabaseAsync(app, builder.Configuration);
+
+static async Task InitializeDatabaseAsync(WebApplication app, IConfiguration config)
 {
-    var services = scope.ServiceProvider;
+    using var scope = app.Services.CreateScope();
+    var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+    for (var attempt = 1; attempt <= 10; attempt++)
+    {
+        try
+        {
+            if (!await context.Database.CanConnectAsync())
+                throw new InvalidOperationException("Database connection failed.");
+
+            // Acquire advisory lock
+            await context.Database.ExecuteSqlRawAsync("SELECT pg_advisory_lock(12345);");
+
+            try
+            {
+                var hasMigrationHistory = await HasMigrationHistoryAsync(context);
+                var resetDb = config.GetValue<bool>("SyncFlow:ResetDatabaseOnStartup");
+
+                if (resetDb || !hasMigrationHistory)
+                {
+                    await context.Database.EnsureDeletedAsync();
+                    await context.Database.MigrateAsync();
+                }
+                else
+                {
+                    await context.Database.MigrateAsync();
+                }
+
+                return;
+            }
+            finally
+            {
+                // ВАЖНО: убедиться, что unlock выполнится
+                try
+                {
+                    await context.Database.ExecuteSqlRawAsync("SELECT pg_advisory_unlock(12345);");
+                }
+                catch
+                {
+                    // Log if needed, но не прерывать процесс
+                    System.Console.WriteLine("[InitDB] Failed to release advisory lock, but proceeding.");
+                }
+            }
+        }
+        catch (Exception ex) when (attempt < 10)
+        {
+            System.Console.WriteLine($"[InitDB] Attempt {attempt}/10 failed: {ex.Message}. Retrying in 2 seconds...");
+            await Task.Delay(TimeSpan.FromSeconds(2));
+        }
+    }
+
+    throw new InvalidOperationException("Database initialization failed after retries.");
+}
+
+static async Task<bool> HasMigrationHistoryAsync(AppDbContext context)
+{
+    var conn = context.Database.GetDbConnection();
+    var shouldClose = conn.State != System.Data.ConnectionState.Open;
+
     try
     {
-        var context = services.GetRequiredService<AppDbContext>();
+        if (shouldClose)
+            await conn.OpenAsync();
 
-        Console.WriteLine($"Connection string: {context.Database.GetConnectionString()}");
-        Console.WriteLine("Testing database connection...");
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT EXISTS (
+                SELECT 1 FROM information_schema.tables 
+                WHERE table_name = '__EFMigrationsHistory'
+            );
+            """;
 
-        var canConnect = await context.Database.CanConnectAsync();
-        Console.WriteLine($"Can connect to database: {canConnect}");
-
-        if (!canConnect)
-        {
-            Console.WriteLine("ERROR: Cannot connect to database!");
-            throw new Exception("Database connection failed");
-        }
-
-        Console.WriteLine("Ensuring database is created...");
-        await context.Database.MigrateAsync();
-        Console.WriteLine("✓ Database initialized successfully!");
+        var result = await cmd.ExecuteScalarAsync();
+        return result is true;
     }
-    catch (Exception ex)
+    catch
     {
-        Console.WriteLine($"ERROR during database initialization: {ex.Message}");
-        Console.WriteLine($"Stack trace: {ex.StackTrace}");
-        throw;
+        return false;
+    }
+    finally
+    {
+        if (shouldClose && conn.State == System.Data.ConnectionState.Open)
+            await conn.CloseAsync();
     }
 }
-Console.WriteLine("=== Database initialization completed ===");
+
+// using (var scope = app.Services.CreateScope())
+// {
+//     var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+//     var resetDb = builder.Configuration.GetValue<bool>("SyncFlow:ResetDatabaseOnStartup");
+
+//     if (!await context.Database.CanConnectAsync())
+//         throw new InvalidOperationException("Database connection failed.");
+
+//     try
+//     {
+//         if (resetDb)
+//         {
+//             await context.Database.EnsureDeletedAsync();
+//             await context.Database.MigrateAsync();
+//         }
+//         else
+//         {
+//             await context.Database.MigrateAsync();
+//         }
+//     }
+//     catch (PostgresException ex) when (
+//         ex.SqlState == "42P01" || // relation does not exist
+//         ex.Message.Contains("__EFMigrationsHistory", StringComparison.OrdinalIgnoreCase))
+//     {
+//         throw new InvalidOperationException(
+//             "Database schema is out of sync with EF migrations. " +
+//             "Remove the Docker volume or set SyncFlow:ResetDatabaseOnStartup=true.",
+//             ex);
+//     }
+// }
 
 if (app.Environment.IsDevelopment())
 {
-    app.UseSwagger(c =>
-    {
-        c.RouteTemplate = "swagger/{documentName}/swagger.json";
-    });
-
+    app.UseSwagger(c => c.RouteTemplate = "swagger/{documentName}/swagger.json");
     app.UseSwaggerUI(c =>
     {
         c.RoutePrefix = "swagger";
@@ -224,17 +242,15 @@ if (app.Environment.IsDevelopment())
     });
 }
 
-// Health check
+app.UseCors("AllowAll");
+
 app.MapGet("/health", async (AppDbContext db) =>
     new
     {
         status = "healthy",
         database = await db.Database.CanConnectAsync() ? "connected" : "disconnected",
         timestamp = DateTime.UtcNow
-    })
-    .Produces<object>(StatusCodes.Status200OK)
-    .WithName("Health Check")
-    .WithOpenApi();
+    });
 
 app.MapGet("/api/agent-info", (IConfiguration config) =>
     new
@@ -242,16 +258,13 @@ app.MapGet("/api/agent-info", (IConfiguration config) =>
         agentId = config["SyncFlow:AgentId"] ?? "unknown",
         peers = config.GetSection("SyncFlow:Peers").Get<List<string>>() ?? new(),
         timestamp = DateTime.UtcNow
-    })
-    .Produces<object>(StatusCodes.Status200OK)
-    .WithName("Agent Info")
-    .WithOpenApi();
+    });
 
 app.MapControllers();
 
-app.UseCors("AllowAll");
-
-Console.WriteLine($"Agent ID: {agentId}");
-Console.WriteLine($"Starting on http://+:8080");
+if (syncEnabled)
+{
+    app.MapSyncFlowEndpoints();
+}
 
 app.Run();

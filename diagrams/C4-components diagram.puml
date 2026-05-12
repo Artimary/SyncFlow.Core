@@ -1,0 +1,104 @@
+@startuml syncflow-components
+!include <C4/C4_Component>
+
+' left to right direction
+
+Person_Ext(user, "Прикладной код (клиентское приложение)", "Вызывает API библиотеки")
+
+Container_Boundary(sync_core, "SyncFlow.Core") {
+
+    ' ========== УРОВЕНЬ АБСТРАКЦИЙ ==========
+    Boundary(abstractions, "Уровень абстракций") {
+        Component(ientity, "IEntityAdapter<T>", "Интерфейс", "Абстракция доступа к данным")
+        Component(itransport, "ISyncTransport", "Интерфейс", "Абстракция сетевого обмена")
+        Component(iresolver, "IConflictResolver<T>", "Интерфейс", "Стратегия разрешения конфликтов")
+        Component(ilogstore, "IChangeLogStore", "Интерфейс", "Журнал изменений и курсоры")
+        Component(ieventstore, "IEventStore", "Интерфейс", "Хранилище событий (Event Sourcing)")
+        Component(ischema, "ISchemaManager", "Интерфейс", "Управление схемами")
+        Component(imapper, "IDynamicEntityMapper", "Интерфейс", "Маппинг сущностей")
+    }
+
+    ' ========== УРОВЕНЬ ОРКЕСТРАЦИИ ==========
+    Boundary(orchestration, "Уровень оркестрации") {
+        Component(syncengine, "SyncEngine<T>", "Класс", "Оркестрирует pull/push и применение батчей")
+        Component(serverless, "ServerlessSync", "Класс", "Stateless‑обработчик входящих дельт")
+    }
+
+    ' ========== УРОВЕНЬ УПРАВЛЕНИЯ СХЕМАМИ И ДАННЫМИ ==========
+    Boundary(schema_management, "Уровень управления схемами и данными") {
+        Component(schemareg, "SchemaRegistry", "Класс", "Реестр версионированных схем")
+        Component(schemamig, "SchemaMigrationManager", "Класс", "Управление миграциями схем")
+        Component(mapper, "DynamicEntityMapper", "Класс", "Преобразование типов ↔ SyncEntity")
+        Component(linq, "LINQ Provider", "Класс", "Запросы к динамическим моделям")
+        Component(tracker, "ChangeTracker", "Класс", "Фиксация локальных изменений")
+        Component(incoming, "IncomingLog", "Класс", "Журнал входящих конфликтов")
+        Component(replay, "EventReplayService", "Класс", "Восстановление состояния из событий")
+    }
+
+    ' ========== УРОВЕНЬ РЕАЛИЗАЦИЙ ==========
+    Boundary(implementations, "Уровень реализаций") {
+        Component(filelog, "FileChangeLogStore", "Класс", "Файловое хранилище журнала изменений")
+        Component(fileevent, "FileEventStore", "Класс", "Файловое хранилище событий")
+        Component(memoryadapter, "InMemoryEntityAdapter", "Класс", "In‑memory адаптер сущностей")
+        Component(httptrans, "HttpTransport", "Класс", "Транспорт по HTTP")
+        Component(lwwresolver, "LWWConflictResolver", "Класс", "Стратегия Last‑Write‑Wins")
+        Component(dynresolver, "DynamicConflictResolver", "Класс", "Динамическое разрешение с учётом схем")
+    }
+
+    ' ========== МОДЕЛИ ДАННЫХ ==========
+    Boundary(models, "Модели данных") {
+        Component(syncentity, "SyncEntity", "Модель", "Универсальный контейнер сущности")
+        Component(changebatch, "ChangeBatch", "Модель", "Пакет изменений")
+        Component(synccursor, "SyncCursor", "Модель", "Курсор синхронизации")
+        Component(schema_def, "SchemaDefinition", "Модель", "Метаданные схемы")
+        Component(syncevent, "SyncEvent", "Модель", "Событие для Event Sourcing")
+    }
+
+    ' ========== СВЯЗИ ВНУТРИ КОНТЕЙНЕРА ==========
+
+    ' Реализация интерфейсов
+    Rel(ientity, memoryadapter, "Реализует")
+    Rel(itransport, httptrans, "Реализует")
+    Rel(iresolver, lwwresolver, "Реализует")
+    Rel(iresolver, dynresolver, "Реализует")
+    Rel(ilogstore, filelog, "Реализует")
+    Rel(ieventstore, fileevent, "Реализует")
+    Rel(ischema, schemareg, "Реализует")
+    Rel(imapper, mapper, "Реализует")
+
+    ' Оркестрация
+    Rel(syncengine, itransport, "Использует для pull/push")
+    Rel(syncengine, ientity, "Применяет изменения")
+    Rel(syncengine, iresolver, "Разрешает конфликты")
+    Rel(syncengine, ilogstore, "Управляет курсорами и проверяет батчи")
+    Rel(syncengine, ischema, "Проверяет/регистрирует схемы")
+    Rel(syncengine, imapper, "Преобразует payload")
+    Rel(serverless, syncengine, "Делегирует оркестрацию в stateless‑режиме")
+
+    ' Управление схемами
+    Rel(schemareg, schema_def, "Создаёт и хранит")
+    Rel(schemamig, schema_def, "Анализирует версии")
+    Rel(schemamig, mapper, "Применяет правила миграции")
+    Rel(linq, mapper, "Транслирует проекции и фильтры")
+    Rel(tracker, ilogstore, "Сохраняет операции")
+    Rel(incoming, syncentity, "Хранит конфликтующие версии")
+    Rel(replay, ieventstore, "Читает поток событий")
+    Rel(replay, syncentity, "Восстанавливает состояние")
+
+    ' Использование моделей
+    Rel(syncengine, changebatch, "Обрабатывает")
+    Rel(syncengine, synccursor, "Обновляет")
+    Rel(httptrans, changebatch, "Отправляет/получает")
+    Rel(filelog, changebatch, "Сохраняет")
+    Rel(filelog, synccursor, "Хранит")
+    Rel(mapper, syncentity, "Преобразует")
+}
+
+' Внешние связи
+System_Ext(remote_agent, "Удалённый агент")
+Rel(user, syncengine, "Запускает синхронизацию")
+Rel(user, linq, "Выполняет запросы")
+Rel(user, tracker, "Отслеживает локальные изменения")
+Rel(user, schemareg, "Регистрирует типы")
+Rel(httptrans, remote_agent, "Обменивается ChangeBatch", "HTTP / gRPC")
+@enduml

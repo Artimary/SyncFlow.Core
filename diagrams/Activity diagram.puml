@@ -1,0 +1,30 @@
+@startuml
+
+|Client App|
+start
+:Формирует типизированную модель\nили LINQ-запрос;
+
+if (Операция?) then (Сохранение/обновление)
+  |Dynamic Model Management|
+  :SchemaRegistry\nпроверка схемы;
+  :DynamicEntityMapper\nmodel -> storage DTO;
+  |Storage Layer|
+  :IEntityAdapter.Save();
+  :Local Storage\n(SQL/SQLite/JSON);
+  |Dynamic Model Management|
+  :ChangeTracker\nфиксирует изменение;
+else (Чтение/запрос)
+  |Dynamic Model Management|
+  :LINQ Provider\nразбор выражения;
+  :DynamicEntityMapper\nLINQ -> storage query;
+  |Storage Layer|
+  :IEntityAdapter.Query();
+  :Local Storage\nвыполнение запроса;
+  |Dynamic Model Management|
+  :DynamicEntityMapper\nstorage -> model;
+endif
+
+|Client App|
+:Возврат типизированного результата;
+stop
+@enduml

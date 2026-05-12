@@ -1,0 +1,16 @@
+@startuml syncflow-context
+!include <C4/C4_Context>
+
+Person(developer, "Разработчик", "Интегрирует SDK в приложение")
+Person(end_user, "Пользователь приложения", "Взаимодействует с данными в offline/online режиме")
+
+System(syncflow, "Core Библиотека")
+
+System_Ext(remote_agent, "Удалённый агент")
+System_Ext(local_persistence, "Локальное хранилище")
+
+Rel(developer, syncflow, "Конфигурирует схемы, стратегии конфликтов, транспорт")
+Rel(end_user, syncflow, "Инициирует синхронизацию, выполняет запросы", "Через UI приложения")
+Rel(syncflow, remote_agent, "Обменивается ChangeBatch (pull/push)")
+Rel(syncflow, local_persistence, "Сохраняет сущности, журналы, курсоры")
+@enduml

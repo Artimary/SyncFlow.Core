@@ -1,0 +1,41 @@
+@startuml syncflow-components
+!include <C4/C4_Component>
+
+' left to right direction
+
+Person_Ext(user, "Клиентское приложение")
+
+Container_Boundary(sync_core, "SyncFlow.Core") {
+
+    Component(abstractions, "Уровень абстракций", "Сборник интерфейсов", "Абстракции доступа к данным, сетевого обмена, трекинга и схем")
+    
+    Component(orchestration, "Уровень оркестрации", "Ядро системы")
+    
+    Component(schema_management, "Уровень управления схемами и данными")
+    
+    Component(implementations, "Уровень реализаций")
+    
+    Component(models, "Модели данных", "Структуры данных")
+
+    ' Связи внутри контейнера
+    Rel(implementations, abstractions, "Реализует интерфейсы")
+    Rel(schema_management, abstractions, "Реализует интерфейсы")
+    
+    Rel(orchestration, abstractions, "Использует абстракции для pull/push и конфликтов")
+    Rel(orchestration, schema_management, "Проверяет схемы и преобразует payload")
+    Rel(orchestration, models, "Обрабатывает")
+    
+    Rel(schema_management, models, "Создает и преобразует")
+    Rel(implementations, models, "Хранит и отправляет")
+}
+
+' Внешние связи
+SystemDb_Ext(database, "База данных")
+System_Ext(remote_agent, "Удалённый агент")
+
+Rel(user, orchestration, "Запускает синхронизацию")
+Rel(user, schema_management, "Выполняет запросы (LINQ)")
+Rel(implementations, remote_agent, "Обменивается ChangeBatch")
+Rel(implementations, database, "Чтение и запись данных, сохранение состояния")
+
+@enduml
