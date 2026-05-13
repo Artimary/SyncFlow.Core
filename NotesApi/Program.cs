@@ -12,6 +12,52 @@ using SyncFlow.Core.Transport;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// --- ensure stable AgentId (persist to disk if not configured) ---
+var configuredAgentId = builder.Configuration["SyncFlow:AgentId"];
+if (string.IsNullOrWhiteSpace(configuredAgentId))
+{
+    var idFile = Path.Combine(builder.Environment.ContentRootPath, ".syncflow-agent-id");
+    try
+    {
+        if (File.Exists(idFile))
+        {
+            configuredAgentId = File.ReadAllText(idFile).Trim();
+        }
+        else
+        {
+            configuredAgentId = Guid.NewGuid().ToString();
+            File.WriteAllText(idFile, configuredAgentId);
+        }
+
+        // set into configuration so later consumers reading IConfiguration see the value
+        builder.Configuration["SyncFlow:AgentId"] = configuredAgentId;
+        Console.WriteLine($"[Init] Using SyncFlow:AgentId={configuredAgentId}");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"[Init] Failed to persist agent id: {ex.Message}");
+    }
+}
+
+// --- validate peers configuration early and warn about invalid entries ---
+try
+{
+    var rawPeers = builder.Configuration.GetSection("SyncFlow:Peers").Get<List<string>>() ?? new List<string>();
+    var validPeers = new List<string>();
+    foreach (var p in rawPeers)
+    {
+        if (Uri.TryCreate(p, UriKind.Absolute, out var _))
+            validPeers.Add(p);
+        else
+            Console.WriteLine($"[Init] Warning: invalid SyncFlow:Peers entry skipped: '{p}'");
+    }
+
+    // if none valid, keep configured list as-is; otherwise overwrite with validated list
+    if (validPeers.Count > 0)
+        builder.Configuration["SyncFlow:Peers"] = string.Join(';', validPeers);
+}
+catch { /* non-fatal */ }
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowAll", policy =>
@@ -115,54 +161,79 @@ await InitializeDatabaseAsync(app, builder.Configuration);
 
 static async Task InitializeDatabaseAsync(WebApplication app, IConfiguration config)
 {
-    using var scope = app.Services.CreateScope();
-    var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    // Use a dedicated NpgsqlConnection to acquire advisory lock and run migrations using the same connection.
+    var connString = config.GetConnectionString("DefaultConnection");
+    if (string.IsNullOrWhiteSpace(connString))
+        throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
 
-    for (var attempt = 1; attempt <= 10; attempt++)
+    const long advisoryLockKey = 12345;
+    const int maxAttempts = 10;
+    var attemptDelay = TimeSpan.FromSeconds(2);
+
+    for (var attempt = 1; attempt <= maxAttempts; attempt++)
     {
+        NpgsqlConnection? npgConn = null;
         try
         {
-            if (!await context.Database.CanConnectAsync())
-                throw new InvalidOperationException("Database connection failed.");
+            npgConn = new NpgsqlConnection(connString);
+            await npgConn.OpenAsync();
 
-            // Acquire advisory lock
-            await context.Database.ExecuteSqlRawAsync("SELECT pg_advisory_lock(12345);");
+            // Acquire advisory lock on this connection and hold it while running migrations
+            await using (var lockCmd = new NpgsqlCommand($"SELECT pg_advisory_lock({advisoryLockKey});", npgConn))
+            {
+                await lockCmd.ExecuteNonQueryAsync();
+            }
 
+            // Create DbContext that uses the same open connection so migrations run under the same session
+            var options = new DbContextOptionsBuilder<AppDbContext>()
+                .UseNpgsql(npgConn)
+                .Options;
+
+            using var context = new AppDbContext(options);
+
+            // Check for migration history and optionally reset
+            var hasMigrationHistory = await HasMigrationHistoryAsync(context);
+
+            var resetDb = config.GetValue<bool>("SyncFlow:ResetDatabaseOnStartup");
+            if (resetDb || !hasMigrationHistory)
+            {
+                Console.WriteLine("[InitDB] Resetting database (EnsureDeleted + Migrate).");
+                await context.Database.EnsureDeletedAsync();
+                await context.Database.MigrateAsync();
+            }
+            else
+            {
+                await context.Database.MigrateAsync();
+            }
+
+            // Release advisory lock explicitly (same connection)
             try
             {
-                var hasMigrationHistory = await HasMigrationHistoryAsync(context);
-                var resetDb = config.GetValue<bool>("SyncFlow:ResetDatabaseOnStartup");
-
-                if (resetDb || !hasMigrationHistory)
+                await using (var unlockCmd = new NpgsqlCommand($"SELECT pg_advisory_unlock({advisoryLockKey});", npgConn))
                 {
-                    await context.Database.EnsureDeletedAsync();
-                    await context.Database.MigrateAsync();
+                    await unlockCmd.ExecuteNonQueryAsync();
                 }
-                else
-                {
-                    await context.Database.MigrateAsync();
-                }
-
-                return;
             }
-            finally
+            catch (Exception ex)
             {
-                // ВАЖНО: убедиться, что unlock выполнится
-                try
-                {
-                    await context.Database.ExecuteSqlRawAsync("SELECT pg_advisory_unlock(12345);");
-                }
-                catch
-                {
-                    // Log if needed, но не прерывать процесс
-                    System.Console.WriteLine("[InitDB] Failed to release advisory lock, but proceeding.");
-                }
+                Console.WriteLine($"[InitDB] Warning: failed to release advisory lock: {ex.Message}");
             }
+
+            await npgConn.CloseAsync();
+            return;
         }
-        catch (Exception ex) when (attempt < 10)
+        catch (Exception ex) when (attempt < maxAttempts)
         {
-            System.Console.WriteLine($"[InitDB] Attempt {attempt}/10 failed: {ex.Message}. Retrying in 2 seconds...");
-            await Task.Delay(TimeSpan.FromSeconds(2));
+            Console.WriteLine($"[InitDB] Attempt {attempt}/{maxAttempts} failed: {ex.Message}. Retrying in {attemptDelay.TotalSeconds}s...");
+            try { await Task.Delay(attemptDelay); } catch { }
+        }
+        finally
+        {
+            if (npgConn is not null)
+            {
+                try { await npgConn.CloseAsync(); } catch { }
+                npgConn.Dispose();
+            }
         }
     }
 

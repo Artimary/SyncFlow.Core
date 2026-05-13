@@ -89,23 +89,44 @@ public sealed class EfGenericAdapter<T> : IEntityAdapter<T> where T : class
             throw new InvalidOperationException($"{typeof(T).Name}.Id cannot be empty.");
 
         var set = _db.Set<T>();
+
+        // Try to find a tracked entity first (will use primary key)
         var tracked = await set.FindAsync(new object?[] { id }, ct);
 
         if (tracked is null)
         {
-            // Upsert fallback: if missing, insert instead of throwing.
-            // Reduces races where Update is called concurrently before the row exists.
-            set.Add(entity);
-            await _db.SaveChangesAsync(ct);
-            return;
+            // No tracked entity — attempt upsert (insert). Handle rare race where another transaction inserted concurrently.
+            try
+            {
+                set.Add(entity);
+                await _db.SaveChangesAsync(ct);
+                return;
+            }
+            catch (DbUpdateException)
+            {
+                // Race: another writer inserted the row after our FindAsync.
+                // Recover by reloading and applying update values instead of failing.
+                var reloaded = await set.FindAsync(new object?[] { id }, ct);
+                if (reloaded is null)
+                {
+                    // If still missing, rethrow to surface unexpected DB error.
+                    throw;
+                }
+
+                // Merge values into the tracked entity and save.
+                _db.Entry(reloaded).CurrentValues.SetValues(entity);
+                await _db.SaveChangesAsync(ct);
+                return;
+            }
         }
 
+        // If we have a tracked instance, copy values into it to preserve tracking and relations.
         if (!ReferenceEquals(tracked, entity))
             _db.Entry(tracked).CurrentValues.SetValues(entity);
 
         await _db.SaveChangesAsync(ct);
     }
-    
+
     public Task DeleteAsync(Guid id) => DeleteAsync(id, default);
 
     public async Task DeleteAsync(Guid id, CancellationToken ct = default)

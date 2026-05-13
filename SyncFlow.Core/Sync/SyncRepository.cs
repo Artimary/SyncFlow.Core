@@ -146,31 +146,32 @@ public sealed class SyncRepository<T> : ISyncRepository<T> where T : class
     public Task<IEnumerable<T>> GetAllAsync(CancellationToken ct = default)
         => _adapter.GetAllAsync();
 
+    
     public async Task ApplyIncomingAsync(SyncEntity incoming, CancellationToken ct = default)
     {
         if (incoming == null) throw new ArgumentNullException(nameof(incoming));
 
-        _logger?.LogDebug("ApplyIncomingAsync: Processing incoming entity Id={Id}, TypeName={TypeName}, IsDeleted={IsDeleted}",
+        var applied = 0;
+        var errors = new List<string>();
+
+        _logger?.LogDebug(
+            "ApplyIncomingAsync: Processing incoming entity Id={Id}, TypeName={TypeName}, IsDeleted={IsDeleted}",
             incoming.Id, incoming.TypeName, incoming.IsDeleted);
 
-        // single lookup - do not query DB multiple times to avoid EF tracking conflicts
         var existingModel = await _adapter.GetByIdAsync(incoming.Id);
 
-        // determine target schema version (use incoming as fallback)
         var targetVersion = incoming.SchemaVersion;
         if (_schemaManager != null)
         {
             var latest = _schemaManager.GetLatestVersion(incoming.TypeName);
-            if (latest.HasValue) targetVersion = Math.Max(targetVersion, latest.Value);
+            if (latest.HasValue)
+                targetVersion = Math.Max(targetVersion, latest.Value);
         }
 
-        // upgrade incoming payload if needed (uses existing helper)
         var incomingPayload = JsonNode.Parse(incoming.Payload) as JsonObject ?? new JsonObject();
         if (incoming.SchemaVersion < targetVersion && _serviceProvider != null)
         {
-            var migrationManager = _serviceProvider?
-                .GetService(typeof(SchemaMigrationManager)) as SchemaMigrationManager;
-
+            var migrationManager = _serviceProvider.GetService(typeof(SchemaMigrationManager)) as SchemaMigrationManager;
             if (migrationManager is not null)
             {
                 incomingPayload = UpgradeWithTypeKeyFallback(
@@ -180,120 +181,146 @@ public sealed class SyncRepository<T> : ISyncRepository<T> where T : class
                     incoming.SchemaVersion,
                     targetVersion,
                     incomingPayload);
-                
-                _logger?.LogDebug("ApplyIncomingAsync: Upgraded schema from v{FromVersion} to v{ToVersion} for {TypeName}",
+
+                _logger?.LogDebug(
+                    "ApplyIncomingAsync: Upgraded schema from v{FromVersion} to v{ToVersion} for {TypeName}",
                     incoming.SchemaVersion, targetVersion, incoming.TypeName);
             }
         }
 
-        // If no local -> insert incoming (unless it's a tombstone)
         if (existingModel is null)
         {
-            if (!incoming.IsDeleted)
+            if (incoming.IsDeleted)
             {
-                var modelToAdd = _mapper != null
-                    ? _mapper.ToModel<T>(incoming)
-                    : JsonSerializer.Deserialize<T>(incoming.Payload)!;
-
-                SetIdIfNeeded(modelToAdd, incoming.Id);
-
-                // double-check before insert to avoid race conditions / duplicate inserts
-                var doubleCheck = await _adapter.GetByIdAsync(incoming.Id);
-                if (doubleCheck is null)
-                {
-                    try
-                    {
-                        await _adapter.AddAsync(modelToAdd);
-                        _logger?.LogInformation("ApplyIncomingAsync: Successfully inserted entity Id={Id}, TypeName={TypeName}",
-                            incoming.Id, incoming.TypeName);
-                    }
-                    catch (DbUpdateException ex) when (DbExceptionHelpers.IsDuplicateKeyException(ex))
-                    {
-                        // concurrent insert -> the row was created by another transaction;
-                        // try to load and merge/update instead of failing the sync.
-                        _logger?.LogWarning(ex, "ApplyIncomingAsync: Duplicate key on insert for Id={Id}. Attempting update instead.",
-                            incoming.Id);
-
-                        var existingAfterFail = await _adapter.GetByIdAsync(incoming.Id);
-                        if (existingAfterFail is null)
-                        {
-                            // if still missing, rethrow to surface the unexpected error
-                            _logger?.LogError(ex, "ApplyIncomingAsync: Failed to recover from duplicate-key. " +
-                                "Row disappeared after insert attempt for Id={Id}", incoming.Id);
-                            throw;
-                        }
-
-                        try
-                        {
-                            await _adapter.UpdateAsync(modelToAdd);
-                            _logger?.LogInformation("ApplyIncomingAsync: Recovered from duplicate-key by updating Id={Id}", incoming.Id);
-                        }
-                        catch (DbUpdateException updateEx)
-                        {
-                            _logger?.LogError(updateEx, "ApplyIncomingAsync: Failed to update entity after duplicate-key. Id={Id}", incoming.Id);
-                            throw;
-                        }
-                    }
-                    catch (DbUpdateException ex)
-                    {
-                        // non-duplicate DB error -> log and rethrow
-                        _logger?.LogError(ex, "ApplyIncomingAsync: Unexpected DbUpdateException on insert for Id={Id}", incoming.Id);
-                        throw;
-                    }
-                }
-                else
-                {
-                    // someone created it concurrently — perform update to ensure state matches incoming
-                    _logger?.LogInformation("ApplyIncomingAsync: Entity already exists (race condition). Updating Id={Id}", incoming.Id);
-                    await _adapter.UpdateAsync(modelToAdd);
-                }
-            }
-            else
-            {
-                _logger?.LogInformation("ApplyIncomingAsync: Tombstone received (IsDeleted=true) but no local entity exists. Skipping. Id={Id}",
+                _logger?.LogInformation(
+                    "ApplyIncomingAsync: Tombstone received but local entity does not exist. Skipping. Id={Id}",
                     incoming.Id);
+
+                _logger?.LogInformation("ApplyIncomingAsync: summary Applied={Applied}, Errors={Errors}", applied, errors.Count);
+                return;
             }
 
+            var modelToWrite = _mapper != null
+                ? _mapper.ToModel<T>(incoming)
+                : JsonSerializer.Deserialize<T>(incoming.Payload)!;
+
+            SetIdIfNeeded(modelToWrite, incoming.Id);
+
+            try
+            {
+                await _adapter.AddAsync(modelToWrite);
+                applied++;
+
+                _logger?.LogInformation(
+                    "ApplyIncomingAsync: Inserted entity Id={Id}, TypeName={TypeName}",
+                    incoming.Id, incoming.TypeName);
+            }
+            catch (DbUpdateException ex) when (DbExceptionHelpers.IsDuplicateKeyException(ex))
+            {
+                // Rare race only: another writer inserted the same row after our pre-check.
+                _logger?.LogWarning(
+                    ex,
+                    "ApplyIncomingAsync: Duplicate key on insert for Id={Id}. Re-checking and switching to update.",
+                    incoming.Id);
+
+                var existingAfterRace = await _adapter.GetByIdAsync(incoming.Id);
+                if (existingAfterRace is null)
+                {
+                    errors.Add($"DuplicateInsertRace:{incoming.Id}");
+                    _logger?.LogError(
+                        ex,
+                        "ApplyIncomingAsync: Duplicate key recovery failed because entity is still missing. Id={Id}",
+                        incoming.Id);
+
+                    _logger?.LogInformation("ApplyIncomingAsync: summary Applied={Applied}, Errors={Errors}", applied, errors.Count);
+                    throw;
+                }
+
+                try
+                {
+                    await _adapter.UpdateAsync(modelToWrite);
+                    applied++;
+
+                    _logger?.LogInformation(
+                        "ApplyIncomingAsync: Recovered duplicate-key race by updating Id={Id}",
+                        incoming.Id);
+                }
+                catch (Exception updateEx)
+                {
+                    errors.Add($"DuplicateRecoverUpdateFail:{incoming.Id} - {updateEx.Message}");
+                    _logger?.LogError(
+                        updateEx,
+                        "ApplyIncomingAsync: Failed to update entity after duplicate-key recovery. Id={Id}",
+                        incoming.Id);
+
+                    _logger?.LogInformation("ApplyIncomingAsync: summary Applied={Applied}, Errors={Errors}", applied, errors.Count);
+                    throw;
+                }
+            }
+            catch (Exception ex)
+            {
+                errors.Add($"InsertFail:{incoming.Id} - {ex.Message}");
+                _logger?.LogError(ex, "ApplyIncomingAsync: Failed to insert entity Id={Id}", incoming.Id);
+                _logger?.LogInformation("ApplyIncomingAsync: summary Applied={Applied}, Errors={Errors}", applied, errors.Count);
+                throw;
+            }
+
+            _logger?.LogInformation("ApplyIncomingAsync: summary Applied={Applied}, Errors={Errors}", applied, errors.Count);
             return;
         }
 
-        // local exists -> resolve conflict once and apply single upsert path
         var localEntity = ToSyncEntity(existingModel, incoming.UpdatedAt);
         var winner = _conflictResolver?.Resolve(localEntity, incoming)
             ?? new LWWConflictResolver<SyncEntity>().Resolve(localEntity, incoming);
 
-        _logger?.LogDebug("ApplyIncomingAsync: Conflict resolved. Winner Id={Id}, IsDeleted={IsDeleted}, UpdatedAt={UpdatedAt}",
+        _logger?.LogDebug(
+            "ApplyIncomingAsync: Conflict resolved. Winner Id={Id}, IsDeleted={IsDeleted}, UpdatedAt={UpdatedAt}",
             winner.Id, winner.IsDeleted, winner.UpdatedAt.ToString("O"));
 
         if (winner.IsDeleted)
         {
-            // delete path
             try
             {
                 await _adapter.DeleteAsync(winner.Id);
-                _logger?.LogInformation("ApplyIncomingAsync: Successfully deleted entity Id={Id} (conflict winner)", winner.Id);
+                applied++;
+
+                _logger?.LogInformation("ApplyIncomingAsync: Deleted entity Id={Id}", winner.Id);
             }
             catch (Exception ex)
             {
-                _logger?.LogError(ex, "ApplyIncomingAsync: Failed to delete entity Id={Id} (conflict winner)", winner.Id);
+                errors.Add($"DeleteFail:{winner.Id} - {ex.Message}");
+                _logger?.LogError(ex, "ApplyIncomingAsync: Failed to delete entity Id={Id}", winner.Id);
+                _logger?.LogInformation("ApplyIncomingAsync: summary Applied={Applied}, Errors={Errors}", applied, errors.Count);
                 throw;
             }
+
+            _logger?.LogInformation("ApplyIncomingAsync: summary Applied={Applied}, Errors={Errors}", applied, errors.Count);
             return;
         }
 
-        // update path
         try
         {
-            var updatedModel = _mapper != null ? _mapper.ToModel<T>(winner) : JsonSerializer.Deserialize<T>(winner.Payload)!;
+            var updatedModel = _mapper != null
+                ? _mapper.ToModel<T>(winner)
+                : JsonSerializer.Deserialize<T>(winner.Payload)!;
+
             SetIdIfNeeded(updatedModel, winner.Id);
             await _adapter.UpdateAsync(updatedModel);
-            _logger?.LogInformation("ApplyIncomingAsync: Successfully updated entity Id={Id} after conflict resolution", winner.Id);
+            applied++;
+
+            _logger?.LogInformation(
+                "ApplyIncomingAsync: Updated entity Id={Id} after conflict resolution",
+                winner.Id);
         }
         catch (Exception ex)
         {
-            _logger?.LogError(ex, "ApplyIncomingAsync: Failed to update entity Id={Id} after conflict resolution", winner.Id);
+            errors.Add($"UpdateFail:{winner.Id} - {ex.Message}");
+            _logger?.LogError(ex, "ApplyIncomingAsync: Failed to update entity Id={Id}", winner.Id);
+            _logger?.LogInformation("ApplyIncomingAsync: summary Applied={Applied}, Errors={Errors}", applied, errors.Count);
             throw;
         }
+
+        _logger?.LogInformation("ApplyIncomingAsync: summary Applied={Applied}, Errors={Errors}", applied, errors.Count);
     }
 
     private SyncEntity ToSyncEntity(T model, DateTime updatedAtUtc)

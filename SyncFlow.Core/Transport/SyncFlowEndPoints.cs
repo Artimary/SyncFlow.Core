@@ -41,10 +41,6 @@ public static class SyncFlowEndpoints
 
             var nextSince = selectedChanges.Count > 0 ? selectedChanges[^1] : null;
 
-            // Semantics:
-            // - X-Sync-Next-Since is the recommended cursor for the next GET /api/sync/changes call.
-            // - It is deterministic for the returned page and may be reused safely on retry.
-
             httpContext.Response.Headers[NextSinceHeaderName] =
                 (nextSince?.UpdatedAt ?? timeFilter).ToString("O");
 
@@ -83,13 +79,10 @@ public static class SyncFlowEndpoints
                 });
             }
 
-            logger.LogInformation("POST /api/sync/apply: BatchId={BatchId}, Changes={Count}", 
-                batch.Id, batch.Changes.Count);
+            logger.LogInformation("ApplyBatch start: Id={BatchId}, Changes={Count}", batch.Id, batch.Changes.Count);
 
-            // ✅ Check HasAppliedAsync FIRST before attempting to apply
             var alreadyApplied = await changeLogStore.HasAppliedAsync(batch.Id);
-            logger.LogInformation("HasAppliedAsync(BatchId={BatchId}): {AlreadyApplied}", 
-                batch.Id, alreadyApplied);
+            logger.LogInformation("ApplyBatch HasApplied={AlreadyApplied} for BatchId={BatchId}", alreadyApplied, batch.Id);
 
             if (alreadyApplied)
             {
@@ -103,18 +96,20 @@ public static class SyncFlowEndpoints
                 });
             }
 
-            logger.LogInformation("Attempting to apply batch {BatchId} with {Count} changes", 
-                batch.Id, batch.Changes.Count);
+            logger.LogInformation("Attempting to apply batch {BatchId} with {Count} changes", batch.Id, batch.Changes.Count);
 
             var appliedCount = await syncEngine.ApplyBatchAsync(batch);
 
-            logger.LogInformation("ApplyBatchAsync returned: Applied={Applied}/{Total} for BatchId={BatchId}", 
-                appliedCount, batch.Changes.Count, batch.Id);
+            logger.LogInformation(
+                "ApplyBatch result: Applied={Applied}/{Total} for BatchId={BatchId}",
+                appliedCount,
+                batch.Changes.Count,
+                batch.Id);
 
             if (appliedCount == 0)
             {
-                logger.LogWarning("ApplyBatchAsync returned 0 applied changes for BatchId={BatchId}. " +
-                    "This may indicate: (1) Repository not found, (2) All entities already exist, (3) Errors during apply",
+                logger.LogWarning(
+                    "ApplyBatchAsync returned 0 applied changes for BatchId={BatchId}. Possible reasons: repository missing, all entities already exist, or apply errors.",
                     batch.Id);
             }
 
@@ -122,8 +117,8 @@ public static class SyncFlowEndpoints
             {
                 Applied = appliedCount,
                 Total = batch.Changes.Count,
-                AlreadyApplied = appliedCount == batch.Changes.Count,
-                Message = "Applied"
+                AlreadyApplied = await changeLogStore.HasAppliedAsync(batch.Id),
+                Message = appliedCount == 0 ? "No changes applied" : "Applied"
             });
         });
 
@@ -175,7 +170,6 @@ public static class SyncFlowEndpoints
 
         return endpoints;
     }
-
 }
 
 public sealed class SyncApplyResponse

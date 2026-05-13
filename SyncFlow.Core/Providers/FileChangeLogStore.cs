@@ -104,26 +104,28 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
     }
 
     public Task<bool> HasAppliedAsync(Guid batchId, CancellationToken ct = default)
-        => Task.FromResult(_appliedBatchIds.ContainsKey(batchId));
+    {
+        // in-memory state must be authoritative for already delivered/applied batches
+        return Task.FromResult(_appliedBatchIds.ContainsKey(batchId));
+    }
 
 
     public async Task MarkDeliveredAsync(string remoteAgentId, Guid batchId, CancellationToken ct = default)
     {
         var peerKey = NormalizeKey(remoteAgentId);
 
-        // update in-memory immediately so HasAppliedAsync sees it
+        // update in-memory state immediately
         _appliedBatchIds[batchId] = true;
         var deliveredForPeer = _deliveredByPeer.GetOrAdd(peerKey, _ => new ConcurrentDictionary<Guid, bool>());
         deliveredForPeer[batchId] = true;
 
-        // queue for batched flush to disk
+        // persist reliably: enqueue for batched flush, fallback to sync flush if enqueue fails
         try
         {
             await _deliveredQueue.Writer.WriteAsync((peerKey, batchId), ct);
         }
-        catch (OperationCanceledException)
+        catch
         {
-            // if cancelled, attempt synchronous persistence fallback
             await _gate.WaitAsync(CancellationToken.None);
             try
             {
@@ -134,8 +136,6 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
                 _gate.Release();
             }
         }
-
-        Console.WriteLine($"FileChangeLogStore.MarkDeliveredAsync: queued BatchId={batchId} for {remoteAgentId}");
     }
 
     private void LoadBatches()
@@ -221,14 +221,13 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
 
         foreach (var (peerKey, batchIds) in delivered)
         {
-            var set = new ConcurrentDictionary<Guid, bool>();
+            var set = _deliveredByPeer.GetOrAdd(peerKey, _ => new ConcurrentDictionary<Guid, bool>());
+
             foreach (var batchId in batchIds)
             {
                 set[batchId] = true;
-                _appliedBatchIds[batchId] = true;
+                _appliedBatchIds[batchId] = true; // restore HasAppliedAsync state
             }
-
-            _deliveredByPeer[peerKey] = set;
         }
     }
 
@@ -282,55 +281,36 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
             {
                 var batch = new List<(string PeerKey, Guid BatchId)>();
 
-                // read at least one item
-                if (reader.TryRead(out var first))
-                    batch.Add(first);
-                else
+                while (batch.Count < maxBatch && reader.TryRead(out var item))
+                    batch.Add(item);
+
+                if (batch.Count == 0)
                     continue;
 
                 var deadline = DateTime.UtcNow + flushInterval;
 
-                // drain available items immediately up to maxBatch
-                while (batch.Count < maxBatch && reader.TryRead(out var item))
-                    batch.Add(item);
-
-                // wait for additional items until deadline or batch fills
                 while (batch.Count < maxBatch && DateTime.UtcNow < deadline)
                 {
-                    var timeLeft = deadline - DateTime.UtcNow;
                     var waitTask = reader.WaitToReadAsync(ct).AsTask();
-                    var delayTask = Task.Delay(timeLeft, ct);
-                    var finished = await Task.WhenAny(waitTask, delayTask);
-                    if (finished == waitTask)
-                    {
-                        if (!waitTask.Result)
-                            break;
-                        while (batch.Count < maxBatch && reader.TryRead(out var item))
-                            batch.Add(item);
-                    }
-                    else
-                    {
+                    var delayTask = Task.Delay(deadline - DateTime.UtcNow, ct);
+                    if (await Task.WhenAny(waitTask, delayTask) != waitTask)
                         break;
-                    }
+
+                    if (!await waitTask)
+                        break;
+
+                    while (batch.Count < maxBatch && reader.TryRead(out var next))
+                        batch.Add(next);
                 }
 
-                if (batch.Count > 0)
-                {
-                    await FlushDeliveredBatchAsync(batch);
-                }
+                await FlushDeliveredBatchAsync(batch);
             }
         }
         catch (OperationCanceledException)
         {
-            // expected on shutdown
+            // shutdown path
         }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"FileChangeLogStore.ProcessDeliveredQueueAsync: unexpected error: {ex}");
-        }
-
-        // final flush if any remain
-        try
+        finally
         {
             var remaining = new List<(string PeerKey, Guid BatchId)>();
             while (reader.TryRead(out var item))
@@ -339,15 +319,11 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
             if (remaining.Count > 0)
                 await FlushDeliveredBatchAsync(remaining);
         }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"FileChangeLogStore.ProcessDeliveredQueueAsync final flush failed: {ex}");
-        }
     }
 
     private async Task FlushDeliveredBatchAsync(List<(string PeerKey, Guid BatchId)> batch)
     {
-        await _gate.WaitAsync();
+        await _gate.WaitAsync(CancellationToken.None);
         try
         {
             foreach (var (peerKey, batchId) in batch)
@@ -358,7 +334,6 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
             }
 
             await SaveDeliveredToFileAsync(CancellationToken.None);
-            Console.WriteLine($"FileChangeLogStore: Flushed {batch.Count} delivered entries to disk");
         }
         finally
         {
@@ -370,18 +345,15 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
     {
         try
         {
-            _deliveredQueue.Writer.Complete();
+            _deliveredQueue.Writer.TryComplete();
             _cts.Cancel();
             await _deliveredWriterTask.ConfigureAwait(false);
         }
-        catch (OperationCanceledException) { }
-        catch (Exception ex)
+        catch (OperationCanceledException)
         {
-            Console.WriteLine($"FileChangeLogStore.DisposeAsync: error waiting writer: {ex}");
         }
 
-        // final persist of delivered state
-        await _gate.WaitAsync();
+        await _gate.WaitAsync(CancellationToken.None);
         try
         {
             await SaveDeliveredToFileAsync(CancellationToken.None);
