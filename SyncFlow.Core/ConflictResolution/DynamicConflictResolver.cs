@@ -24,39 +24,20 @@ public sealed class DynamicConflictResolver
         ValidatePair(local, incoming);
 
         var targetVersion = Math.Max(local.SchemaVersion, incoming.SchemaVersion);
-
-        var localPayload = UpgradePayload(local, targetVersion, "local");
-        var incomingPayload = UpgradePayload(incoming, targetVersion, "incoming");
-
         var winner = ChooseWinner(local, incoming);
-        var loserPayload = ReferenceEquals(winner, local) ? incomingPayload : localPayload;
-        var winnerPayload = ReferenceEquals(winner, local) ? localPayload : incomingPayload;
 
-        _logger.LogInformation(
-            "Conflict resolved by LWW. Type={Type}, Id={Id}, Winner={Winner}, LocalAt={LocalAt:o}, IncomingAt={IncomingAt:o}, TargetVersion={Version}",
-            local.TypeName,
-            local.Id,
-            ReferenceEquals(winner, incoming) ? "incoming" : "local",
-            local.UpdatedAt,
-            incoming.UpdatedAt,
-            targetVersion);
-
-        // Если победил delete/tombstone — не делаем field-merge
+        // Tombstone — без парсинга JSON
         if (winner.IsDeleted)
         {
-            return new SyncEntity
-            {
-                Id = winner.Id,
-                TypeName = winner.TypeName,
-                SchemaVersion = targetVersion,
-                Payload = winnerPayload.ToJsonString(),
-                UpdatedAt = winner.UpdatedAt,
-                IsDeleted = true
-            };
+            return winner with { SchemaVersion = targetVersion };
         }
 
-        // Для живой записи: winner + недостающие поля из loser
-        var merged = DeepClone(winnerPayload);
+        // Парсим только то, что реально нужно для merge
+        var winnerPayload = UpgradePayload(winner, targetVersion, ReferenceEquals(winner, local) ? "local" : "incoming");
+        var loser = ReferenceEquals(winner, local) ? incoming : local;
+        var loserPayload = UpgradePayload(loser, targetVersion, ReferenceEquals(loser, local) ? "incoming" : "local");
+
+        var merged = winnerPayload.DeepClone() as JsonObject ?? new JsonObject();
         MergeMissingFields(merged, loserPayload);
 
         return new SyncEntity

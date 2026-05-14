@@ -15,7 +15,6 @@ namespace SyncFlow.Core.Sync;
 public sealed class SyncRepository<T> : ISyncRepository<T> where T : class
 {
     private readonly IEntityAdapter<T> _adapter;
-    private readonly IBatchEntityAdapter<T>? _batchAdapter;
     private readonly IDynamicEntityMapper _mapper;
     private readonly IChangeLogStore _changeLogStore;
     private readonly IConflictResolver<SyncEntity>? _conflictResolver;
@@ -49,7 +48,6 @@ public sealed class SyncRepository<T> : ISyncRepository<T> where T : class
         var syncEntity = ToSyncEntity(entity, DateTime.UtcNow);
         var id = GetOrSetId(entity);
 
-        // Логируем ПЕРВЫМ, чтобы гарантировать запись в лог перед изменением БД
         try
         {
             await SaveChangeBatchAsync(syncEntity, ct);
@@ -60,7 +58,6 @@ public sealed class SyncRepository<T> : ISyncRepository<T> where T : class
             throw;
         }
 
-        // Затем пишем в БД
         try
         {
             await _adapter.AddAsync(entity);
@@ -77,7 +74,6 @@ public sealed class SyncRepository<T> : ISyncRepository<T> where T : class
         var syncEntity = ToSyncEntity(entity, DateTime.UtcNow);
         var id = GetOrSetId(entity);
 
-        // Логируем ПЕРВЫМ
         try
         {
             await SaveChangeBatchAsync(syncEntity, ct);
@@ -88,7 +84,6 @@ public sealed class SyncRepository<T> : ISyncRepository<T> where T : class
             throw;
         }
 
-        // Затем пишем в БД
         try
         {
             await _adapter.UpdateAsync(entity);
@@ -121,7 +116,6 @@ public sealed class SyncRepository<T> : ISyncRepository<T> where T : class
 
         syncEntity = syncEntity with { IsDeleted = true, UpdatedAt = DateTime.UtcNow };
 
-        // Логируем ПЕРВЫМ
         try
         {
             await SaveChangeBatchAsync(syncEntity, ct);
@@ -132,7 +126,6 @@ public sealed class SyncRepository<T> : ISyncRepository<T> where T : class
             throw;
         }
 
-        // Затем удаляем из БД
         try
         {
             await _adapter.DeleteAsync(id);
@@ -147,19 +140,10 @@ public sealed class SyncRepository<T> : ISyncRepository<T> where T : class
     public Task<IEnumerable<T>> GetAllAsync(CancellationToken ct = default)
         => _adapter.GetAllAsync();
 
-    
     public async Task ApplyIncomingAsync(SyncEntity incoming, CancellationToken ct = default)
     {
         if (incoming == null) throw new ArgumentNullException(nameof(incoming));
 
-        var applied = 0;
-        var errors = new List<string>();
-
-        _logger?.LogDebug(
-            "ApplyIncomingAsync: Processing incoming entity Id={Id}, TypeName={TypeName}, IsDeleted={IsDeleted}",
-            incoming.Id, incoming.TypeName, incoming.IsDeleted);
-
-        // Один lookup — только для conflict resolution
         var existingModel = await _adapter.GetByIdAsync(incoming.Id);
 
         var targetVersion = incoming.SchemaVersion;
@@ -170,109 +154,83 @@ public sealed class SyncRepository<T> : ISyncRepository<T> where T : class
                 targetVersion = Math.Max(targetVersion, latest.Value);
         }
 
-        var incomingPayload = JsonNode.Parse(incoming.Payload) as JsonObject ?? new JsonObject();
+        var incomingPayload = incoming.Payload;
+
+        // JsonNode.Parse — только если реально нужна миграция
         if (incoming.SchemaVersion < targetVersion && _serviceProvider != null)
         {
             var migrationManager = _serviceProvider.GetService(typeof(SchemaMigrationManager)) as SchemaMigrationManager;
             if (migrationManager is not null)
             {
-                incomingPayload = UpgradeWithTypeKeyFallback(
+                var jsonObj = JsonNode.Parse(incomingPayload) as JsonObject ?? new JsonObject();
+                var migratedObj = UpgradeWithTypeKeyFallback(
                     migrationManager,
                     incoming.TypeName,
                     typeof(T).AssemblyQualifiedName,
                     incoming.SchemaVersion,
                     targetVersion,
-                    incomingPayload);
+                    jsonObj);
+
+                incomingPayload = migratedObj.ToJsonString();
             }
         }
 
+        incoming = incoming with { Payload = incomingPayload, SchemaVersion = targetVersion };
+
+        // Insert path: без JsonNode, напрямую в модель
         if (existingModel is null)
         {
             if (incoming.IsDeleted)
-            {
-                _logger?.LogInformation(
-                    "ApplyIncomingAsync: Tombstone received but local entity does not exist. Skipping. Id={Id}",
-                    incoming.Id);
                 return;
-            }
 
-            var modelToWrite = _mapper != null
-                ? _mapper.ToModel<T>(incoming)
-                : JsonSerializer.Deserialize<T>(incoming.Payload)!;
-
+            var modelToWrite = JsonSerializer.Deserialize<T>(incomingPayload)!;
             SetIdIfNeeded(modelToWrite, incoming.Id);
 
-            try
-            {
-                await _adapter.UpsertAsync(modelToWrite, exists: false, ct);
-                applied++;
-
-                _logger?.LogInformation(
-                    "ApplyIncomingAsync: Inserted entity Id={Id}, TypeName={TypeName}",
-                    incoming.Id, incoming.TypeName);
-            }
-            catch (Exception ex)
-            {
-                errors.Add($"InsertFail:{incoming.Id} - {ex.Message}");
-                _logger?.LogError(ex, "ApplyIncomingAsync: Failed to insert entity Id={Id}", incoming.Id);
-                throw;
-            }
-
+            await _adapter.UpsertAsync(modelToWrite, exists: false, ct);
             return;
         }
 
+        // Conflict resolution работает уже на SyncEntity
         var localEntity = ToSyncEntity(existingModel, incoming.UpdatedAt);
+
         var winner = _conflictResolver?.Resolve(localEntity, incoming)
             ?? new LWWConflictResolver<SyncEntity>().Resolve(localEntity, incoming);
 
-        _logger?.LogDebug(
-            "ApplyIncomingAsync: Conflict resolved. Winner Id={Id}, IsDeleted={IsDeleted}, UpdatedAt={UpdatedAt}",
-            winner.Id, winner.IsDeleted, winner.UpdatedAt.ToString("O"));
-
         if (winner.IsDeleted)
         {
-            try
-            {
-                await _adapter.DeleteAsync(winner.Id, exists: true, ct);
-                applied++;
-            }
-            catch (Exception ex)
-            {
-                errors.Add($"DeleteFail:{winner.Id} - {ex.Message}");
-                _logger?.LogError(ex, "ApplyIncomingAsync: Failed to delete entity Id={Id}", winner.Id);
-                throw;
-            }
-
+            await _adapter.DeleteAsync(winner.Id, exists: true, ct);
             return;
         }
 
-        try
-        {
-            var updatedModel = _mapper != null
-                ? _mapper.ToModel<T>(winner)
-                : JsonSerializer.Deserialize<T>(winner.Payload)!;
+        // Финальная запись — одна десериализация из string
+        var updatedModel = JsonSerializer.Deserialize<T>(winner.Payload)!;
+        SetIdIfNeeded(updatedModel, winner.Id);
 
-            SetIdIfNeeded(updatedModel, winner.Id);
-
-            await _adapter.UpsertAsync(updatedModel, exists: true, ct);
-            applied++;
-        }
-        catch (Exception ex)
-        {
-            errors.Add($"UpdateFail:{winner.Id} - {ex.Message}");
-            _logger?.LogError(ex, "ApplyIncomingAsync: Failed to update entity Id={Id}", winner.Id);
-            throw;
-        }
+        await _adapter.UpsertAsync(updatedModel, exists: true, ct);
     }
 
+    /// <summary>
+    /// Преобразует модель в SyncEntity, но сохраняет Payload только как строку.
+    /// Не строит JsonObject без необходимости.
+    /// </summary>
     private SyncEntity ToSyncEntity(T model, DateTime updatedAtUtc)
     {
         var id = GetOrSetId(model);
         var typeName = GetPreferredTypeName();
         var schemaVersion = _schemaManager?.GetLatestVersion(typeName) ?? 1;
 
-        var syncEntity = _mapper.ToSyncEntity(typeName, schemaVersion, model, id, updatedAtUtc);
-        return syncEntity with { IsDeleted = false };
+        // === КЛЮЧЕВОЕ УЛУЧШЕНИЕ: один раз сериализуем в строку ===
+        var payload = JsonSerializer.Serialize(model);
+
+        return new SyncEntity
+        {
+            Id = id,
+            TypeName = typeName,
+            SchemaVersion = schemaVersion,
+            Payload = payload,
+            UpdatedAt = updatedAtUtc,
+            IsDeleted = false
+        };
     }
 
     private static JsonObject UpgradeWithTypeKeyFallback(
@@ -315,15 +273,12 @@ public sealed class SyncRepository<T> : ISyncRepository<T> where T : class
 
             result.Add(raw);
 
-            // remove assembly part from AQN
             var noAssembly = raw.Split(',')[0].Trim();
             result.Add(noAssembly);
 
-            // normalized nested type representation
             var dottedNested = noAssembly.Replace('+', '.');
             result.Add(dottedNested);
 
-            // short leaf name (handles Namespace.Type and Outer+Inner)
             var leaf = noAssembly;
             var plusIdx = leaf.LastIndexOf('+');
             if (plusIdx >= 0)
@@ -344,11 +299,6 @@ public sealed class SyncRepository<T> : ISyncRepository<T> where T : class
             .Distinct(StringComparer.Ordinal)
             .ToList();
     }
-
-    private static string GetConsistentTypeName()
-        => typeof(T).AssemblyQualifiedName
-           ?? typeof(T).FullName
-           ?? typeof(T).Name;
 
     private Guid GetOrSetId(T model)
     {
@@ -375,68 +325,17 @@ public sealed class SyncRepository<T> : ISyncRepository<T> where T : class
     private async Task SaveChangeBatchAsync(SyncEntity entity, CancellationToken ct)
     {
         var changes = new List<SyncEntity> { entity };
-        var timestamp = entity.UpdatedAt;
 
         var batch = new ChangeBatch
         {
-            Id = ComputeDeterministicBatchId(changes, timestamp),
+            Id = ComputeDeterministicBatchId(changes, entity.UpdatedAt),
             Timestamp = entity.UpdatedAt == default ? DateTime.UtcNow : entity.UpdatedAt,
-            Changes = new List<SyncEntity> { entity }
+            Changes = changes
         };
 
         await _changeLogStore.SaveBatchAsync(batch, ct);
     }
 
-    private SyncEntity Resolve(SyncEntity? local, SyncEntity incoming)
-    {
-        if (_conflictResolver is not null)
-            return _conflictResolver.Resolve(local, incoming);
-
-        if (local is null) return incoming;
-        if (incoming.UpdatedAt >= local.UpdatedAt) return incoming;
-        return local;
-    }
-
-    private static DateTime? TryGetUpdatedAt(T model)
-    {
-        var p = typeof(T).GetProperty("UpdatedAt", BindingFlags.Public | BindingFlags.Instance);
-        if (p is null || !p.CanRead) return null;
-
-        var value = p.GetValue(model);
-        return value switch
-        {
-            DateTime dt => dt,
-            DateTimeOffset dto => dto.UtcDateTime,
-            _ => null
-        };
-    }
-
-    /// <summary>
-    /// Выбирает стабильный ключ типа для записи в ChangeLog / использования миграций.
-    /// Предпочитает тот ключ, который уже зарегистрирован в ISchemaManager,
-    /// в порядке: AssemblyQualifiedName, FullName, Name. Если ничего не найдено —
-    /// возвращает FullName/AssemblyQualifiedName/Name по порядку.
-    /// </summary>
-    // private string GetPreferredTypeName()
-    // {
-    //     var aqn = typeof(T).AssemblyQualifiedName;
-    //     var full = typeof(T).FullName;
-    //     var name = typeof(T).Name;
-
-    //     if (_schemaManager != null)
-    //     {
-    //         if (!string.IsNullOrWhiteSpace(aqn) && _schemaManager.GetLatestVersion(aqn).HasValue) return aqn;
-    //         if (!string.IsNullOrWhiteSpace(full) && _schemaManager.GetLatestVersion(full).HasValue) return full;
-    //         if (!string.IsNullOrWhiteSpace(name) && _schemaManager.GetLatestVersion(name).HasValue) return name;
-    //     }
-
-    //     // fallback: prefer AssemblyQualifiedName for exact matching (tests expect AQN), then FullName, then simple name
-    //     return aqn ?? full ?? name ?? typeof(T).ToString();
-    // }
-
-    /// <summary>
-    /// Deterministic batch ID computation — MUST match SyncEngine and SyncFlowEndpoints.
-    /// </summary>
     private static Guid ComputeDeterministicBatchId(
         IReadOnlyCollection<SyncEntity> changes,
         DateTime timestamp)
@@ -461,12 +360,10 @@ public sealed class SyncRepository<T> : ISyncRepository<T> where T : class
 
     private string GetPreferredTypeName()
     {
-        // Канонический формат: FullName
         var fullName = typeof(T).FullName;
         if (!string.IsNullOrWhiteSpace(fullName))
             return fullName;
 
-        // fallback только если FullName недоступен
         return typeof(T).Name;
     }
 }

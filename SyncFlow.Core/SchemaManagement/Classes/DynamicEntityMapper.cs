@@ -9,10 +9,11 @@ public sealed class DynamicEntityMapper : IDynamicEntityMapper
 {
     public SyncEntity ToSyncEntity(string typeName, int schemaVersion, object model, Guid? id = null, DateTime? updatedAtUtc = null)
     {
-        var payload = model switch
+        string payload = model switch
         {
-            JsonObject jo => jo,
-            _ => JsonSerializer.SerializeToNode(model) as JsonObject ?? new JsonObject()
+            JsonObject jo => jo.ToJsonString(),
+            JsonNode node => node.ToJsonString(),
+            _ => JsonSerializer.Serialize(model)
         };
 
         return new SyncEntity
@@ -20,7 +21,7 @@ public sealed class DynamicEntityMapper : IDynamicEntityMapper
             Id = id ?? Guid.NewGuid(),
             TypeName = typeName,
             SchemaVersion = schemaVersion,
-            Payload = payload.ToJsonString(),
+            Payload = payload,
             UpdatedAt = updatedAtUtc ?? DateTime.UtcNow
         };
     }
