@@ -88,7 +88,7 @@ public sealed class DynamicLinqService
                 TypeName = e.TypeName,
                 SchemaVersion = e.SchemaVersion,
                 UpdatedAt = e.UpdatedAt,
-                Data = JsonNode.Parse(e.Payload) as JsonObject ?? new JsonObject()
+                Data = JsonNode.Parse(e.PayloadUtf8) as JsonObject ?? new JsonObject()
             });
 
         return new DynamicQueryable<DynamicEntityRow>(new DynamicQueryProvider(Source));

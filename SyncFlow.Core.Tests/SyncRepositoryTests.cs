@@ -216,7 +216,7 @@ public sealed class SyncRepositoryTests
             Id = id,
             TypeName = typeof(NoteItem).AssemblyQualifiedName!,
             SchemaVersion = 1,
-            Payload = JsonSerializer.Serialize(new NoteItem { Id = id, Title = "v1", Priority = 1 }),
+            PayloadUtf8 = TestPayloads.Utf8(JsonSerializer.Serialize(new NoteItem { Id = id, Title = "v1", Priority = 1 })),
             UpdatedAt = DateTime.UtcNow
         };
 
@@ -227,7 +227,7 @@ public sealed class SyncRepositoryTests
 
         var incomingUpdate = incomingInsert with
         {
-            Payload = JsonSerializer.Serialize(new NoteItem { Id = id, Title = "v2", Priority = 2 })
+            PayloadUtf8 = TestPayloads.Utf8(JsonSerializer.Serialize(new NoteItem { Id = id, Title = "v2", Priority = 2 }))
         };
 
         await repo.ApplyIncomingAsync(incomingUpdate);
@@ -258,7 +258,7 @@ public sealed class SyncRepositoryTests
             Id = id,
             TypeName = typeof(NoteItem).AssemblyQualifiedName!,
             SchemaVersion = 1,
-            Payload = JsonSerializer.Serialize(new NoteItem { Id = id, Title = "incoming", Priority = 2 }),
+            PayloadUtf8 = TestPayloads.Utf8(JsonSerializer.Serialize(new NoteItem { Id = id, Title = "incoming", Priority = 2 })),
             UpdatedAt = DateTime.UtcNow
         };
 
@@ -284,7 +284,7 @@ public sealed class SyncRepositoryTests
             Id = id,
             TypeName = typeof(NoteItem).AssemblyQualifiedName!,
             SchemaVersion = 1,
-            Payload = JsonSerializer.Serialize(new NoteItem { Id = id, Title = "incoming", Priority = 2 }),
+            PayloadUtf8 = TestPayloads.Utf8(JsonSerializer.Serialize(new NoteItem { Id = id, Title = "incoming", Priority = 2 })),
             UpdatedAt = DateTime.UtcNow
         };
 
@@ -338,7 +338,7 @@ public sealed class SyncRepositoryTests
             Id = id,
             TypeName = CanonicalTypeName,
             SchemaVersion = 1,
-            Payload = JsonSerializer.Serialize(new { Id = id, Title = "incoming" }),
+            PayloadUtf8 = TestPayloads.Utf8(JsonSerializer.Serialize(new { Id = id, Title = "incoming" })),
             UpdatedAt = DateTime.UtcNow
         };
 

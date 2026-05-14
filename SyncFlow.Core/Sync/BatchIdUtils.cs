@@ -19,7 +19,7 @@ namespace SyncFlow.Core.Sync
                     .OrderBy(c => c.UpdatedAt)
                     .ThenBy(c => c.Id)
                     .Select(c =>
-                        $"{c.Id}|{c.TypeName}|{c.SchemaVersion}|{c.UpdatedAt.ToUniversalTime().Ticks}|{c.IsDeleted}|{c.Payload}"));
+                        $"{c.Id}|{c.TypeName}|{c.SchemaVersion}|{c.UpdatedAt.ToUniversalTime().Ticks}|{c.IsDeleted}|{Convert.ToHexString(c.PayloadUtf8)}"));
 
             var aggregate = $"{timestamp.ToUniversalTime().Ticks}\n{canonical}";
             var hash = SHA256.HashData(Encoding.UTF8.GetBytes(aggregate));

@@ -22,7 +22,7 @@ public sealed class DynamicConflictResolverTests
             Id = Guid.NewGuid(),
             TypeName = "TaskItem",
             SchemaVersion = 2,
-            Payload = """{"Title":"Old Title","Priority":"High"}""",
+            PayloadUtf8 = TestPayloads.Utf8("""{"Title":"Old Title","Priority":"High"}"""),
             UpdatedAt = now.AddMinutes(-10),
             IsDeleted = false
         };
@@ -32,7 +32,7 @@ public sealed class DynamicConflictResolverTests
             Id = local.Id,
             TypeName = "TaskItem",
             SchemaVersion = 1,
-            Payload = """{"Title":"New Title"}""",
+            PayloadUtf8 = TestPayloads.Utf8("""{"Title":"New Title"}"""),
             UpdatedAt = now,
             IsDeleted = false
         };
@@ -64,7 +64,7 @@ public sealed class DynamicConflictResolverTests
             Id = Guid.NewGuid(),
             TypeName = "TaskItem",
             SchemaVersion = 2,
-            Payload = """{"Title":"Fresh Local Title","Priority":"High"}""",
+            PayloadUtf8 = TestPayloads.Utf8("""{"Title":"Fresh Local Title","Priority":"High"}"""),
             UpdatedAt = now,
             IsDeleted = false
         };
@@ -74,7 +74,7 @@ public sealed class DynamicConflictResolverTests
             Id = local.Id,
             TypeName = "TaskItem",
             SchemaVersion = 1,
-            Payload = """{"Title":"Stale Incoming Title"}""",
+            PayloadUtf8 = TestPayloads.Utf8("""{"Title":"Stale Incoming Title"}"""),
             UpdatedAt = now.AddMinutes(-5),
             IsDeleted = false
         };
@@ -103,7 +103,7 @@ public sealed class DynamicConflictResolverTests
             Id = Guid.NewGuid(),
             TypeName = "TaskItem",
             SchemaVersion = 2,
-            Payload = """{"Title":"Local","Priority":"High"}""",
+            PayloadUtf8 = TestPayloads.Utf8("""{"Title":"Local","Priority":"High"}"""),
             UpdatedAt = now,
             IsDeleted = false
         };
@@ -113,7 +113,7 @@ public sealed class DynamicConflictResolverTests
             Id = local.Id,
             TypeName = "TaskItem",
             SchemaVersion = 2,
-            Payload = """{}""",
+            PayloadUtf8 = TestPayloads.Utf8("""{}"""),
             UpdatedAt = now.AddMinutes(-5),
             IsDeleted = true
         };
@@ -136,7 +136,7 @@ public sealed class DynamicConflictResolverTests
             Id = Guid.NewGuid(),
             TypeName = "TaskItem",
             SchemaVersion = 2,
-            Payload = """{"Title":"A","Priority":"High"}""",
+            PayloadUtf8 = TestPayloads.Utf8("""{"Title":"A","Priority":"High"}"""),
             UpdatedAt = DateTime.UtcNow
         };
 
@@ -145,7 +145,7 @@ public sealed class DynamicConflictResolverTests
             Id = Guid.NewGuid(),
             TypeName = "TaskItem",
             SchemaVersion = 1,
-            Payload = """{"Title":"B"}""",
+            PayloadUtf8 = TestPayloads.Utf8("""{"Title":"B"}"""),
             UpdatedAt = DateTime.UtcNow
         };
 
@@ -168,7 +168,7 @@ public sealed class DynamicConflictResolverTests
             Id = Guid.NewGuid(),
             TypeName = "TaskItem",
             SchemaVersion = 2,
-            Payload = """{"Title":"Local","Priority":"High"}""",
+            PayloadUtf8 = TestPayloads.Utf8("""{"Title":"Local","Priority":"High"}"""),
             UpdatedAt = now.AddMinutes(-5),
             IsDeleted = false
         };
@@ -178,7 +178,7 @@ public sealed class DynamicConflictResolverTests
             Id = local.Id,
             TypeName = "TaskItem",
             SchemaVersion = 1,
-            Payload = """{}""",
+            PayloadUtf8 = TestPayloads.Utf8("""{}"""),
             UpdatedAt = now,
             IsDeleted = true
         };
@@ -204,7 +204,7 @@ public sealed class DynamicConflictResolverTests
             Id = Guid.NewGuid(),
             TypeName = "TaskItem",
             SchemaVersion = 2,
-            Payload = """{"Title":"Local","Priority":"High"}""",
+            PayloadUtf8 = TestPayloads.Utf8("""{"Title":"Local","Priority":"High"}"""),
             UpdatedAt = now.AddMinutes(-10),
             IsDeleted = false
         };
@@ -214,7 +214,7 @@ public sealed class DynamicConflictResolverTests
             Id = local.Id,
             TypeName = "TaskItem",
             SchemaVersion = 1,
-            Payload = """{"Title":"Incoming"}""",
+            PayloadUtf8 = TestPayloads.Utf8("""{"Title":"Incoming"}"""),
             UpdatedAt = now,
             IsDeleted = false
         };
@@ -246,5 +246,5 @@ public sealed class DynamicConflictResolverTests
     }
 
     private static Dictionary<string, JsonElement> ReadPayload(SyncEntity entity) =>
-        JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(entity.Payload)!;
+        JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(entity.PayloadUtf8)!;
 }

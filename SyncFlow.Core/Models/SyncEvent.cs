@@ -24,8 +24,17 @@ public sealed record SyncEvent
     {
         var raw = JsonSerializer.Serialize(new
         {
-            e.EventId, e.EntityId, e.TypeName, e.Operation, e.SchemaVersion, e.Payload, e.AgentId, e.OccurredAtUtc, e.PrevHash
+            e.EventId,
+            e.EntityId,
+            e.TypeName,
+            e.Operation,
+            e.SchemaVersion,
+            e.Payload,
+            e.AgentId,
+            e.OccurredAtUtc,
+            e.PrevHash
         });
+
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
     }
 }
@@ -49,7 +58,7 @@ public static class SyncEventFactory
             TypeName = change.TypeName,
             Operation = operation,
             SchemaVersion = change.SchemaVersion,
-            Payload = change.Payload,
+            Payload = Encoding.UTF8.GetString(change.PayloadUtf8),
             AgentId = string.IsNullOrWhiteSpace(agentId) ? "unknown" : agentId,
             OccurredAtUtc = change.UpdatedAt == default ? DateTime.UtcNow : change.UpdatedAt,
             PrevHash = prevHash ?? string.Empty,

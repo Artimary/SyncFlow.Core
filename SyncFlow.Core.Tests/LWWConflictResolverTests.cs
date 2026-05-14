@@ -7,15 +7,15 @@ namespace SyncFlow.Core.Tests;
 public sealed class LWWConflictResolverTests
 {
     private static SyncEntity CreateEntity(DateTime updatedAt, string payload = "{}")
-        => new()
-        {
-            Id = Guid.Parse("11111111-1111-1111-1111-111111111111"),
-            TypeName = "Note",
-            SchemaVersion = 1,
-            Payload = payload,
-            UpdatedAt = updatedAt,
-            IsDeleted = false
-        };
+    => new()
+    {
+        Id = Guid.Parse("11111111-1111-1111-1111-111111111111"),
+        TypeName = "Note",
+        SchemaVersion = 1,
+        PayloadUtf8 = TestPayloads.Utf8(payload),
+        UpdatedAt = updatedAt,
+        IsDeleted = false
+    };
 
     [Fact]
     public void Resolve_WhenLocalIsNull_ReturnsIncoming()

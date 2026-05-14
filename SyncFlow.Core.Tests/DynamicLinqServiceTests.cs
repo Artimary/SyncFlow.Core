@@ -51,7 +51,7 @@ public class DynamicLinqServiceTests
                 Id = Guid.NewGuid(),
                 TypeName = "Note",
                 SchemaVersion = 1,
-                Payload = "{invalid-json}",
+                PayloadUtf8 = TestPayloads.Utf8("{invalid-json}"),
                 UpdatedAt = DateTime.UtcNow
             }
         };
@@ -71,7 +71,7 @@ public class DynamicLinqServiceTests
                 Id = Guid.NewGuid(),
                 TypeName = "Note",
                 SchemaVersion = 1,
-                Payload = """{"Title":"A","Priority":1}""",
+                PayloadUtf8 = TestPayloads.Utf8("""{"Title":"A","Priority":1}"""),
                 UpdatedAt = now.AddMinutes(-3)
             },
             new SyncEntity
@@ -79,7 +79,7 @@ public class DynamicLinqServiceTests
                 Id = Guid.NewGuid(),
                 TypeName = "Note",
                 SchemaVersion = 1,
-                Payload = """{"Title":"B","Priority":2}""",
+                PayloadUtf8 = TestPayloads.Utf8("""{"Title":"B","Priority":2}"""),
                 UpdatedAt = now.AddMinutes(-2)
             },
             new SyncEntity
@@ -87,7 +87,7 @@ public class DynamicLinqServiceTests
                 Id = Guid.NewGuid(),
                 TypeName = "Note",
                 SchemaVersion = 1,
-                Payload = """{"Title":"C","Priority":3}""",
+                PayloadUtf8 = TestPayloads.Utf8("""{"Title":"C","Priority":3}"""),
                 UpdatedAt = now.AddMinutes(-1)
             },
             new SyncEntity
@@ -95,7 +95,7 @@ public class DynamicLinqServiceTests
                 Id = Guid.NewGuid(),
                 TypeName = "Task",
                 SchemaVersion = 1,
-                Payload = """{"Title":"Other","Priority":10}""",
+                PayloadUtf8 = TestPayloads.Utf8("""{"Title":"Other","Priority":10}"""),
                 UpdatedAt = now
             }
         ];

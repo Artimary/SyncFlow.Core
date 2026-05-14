@@ -37,7 +37,7 @@ public class DynamicEntityMapperTests
         Assert.Equal(2, entity.SchemaVersion);
         Assert.Equal(ts, entity.UpdatedAt);
 
-        var json = JsonNode.Parse(entity.Payload) as JsonObject;
+        var json = JsonNode.Parse(entity.PayloadUtf8) as JsonObject;
         Assert.NotNull(json);
         Assert.Equal("Test", json!["Title"]?.GetValue<string>());
         Assert.Equal(3, json["Priority"]?.GetValue<int>());
@@ -57,7 +57,7 @@ public class DynamicEntityMapperTests
         var entity = _mapper.ToSyncEntity("User", 1, payload);
 
         // Assert
-        var json = JsonNode.Parse(entity.Payload) as JsonObject;
+        var json = JsonNode.Parse(entity.PayloadUtf8) as JsonObject;
         Assert.NotNull(json);
         Assert.Equal("Alice", json!["name"]?.GetValue<string>());
         Assert.Equal(25, json["age"]?.GetValue<int>());
@@ -87,7 +87,7 @@ public class DynamicEntityMapperTests
             Id = Guid.NewGuid(),
             TypeName = "Note",
             SchemaVersion = 1,
-            Payload = """{"title":"Hello","done":false}""",
+            PayloadUtf8 = TestPayloads.Utf8("""{"title":"Hello","done":false}"""),
             UpdatedAt = DateTime.UtcNow
         };
 
@@ -108,7 +108,7 @@ public class DynamicEntityMapperTests
             Id = Guid.NewGuid(),
             TypeName = "Arr",
             SchemaVersion = 1,
-            Payload = """[1,2,3]""",
+            PayloadUtf8 = TestPayloads.Utf8("""[1,2,3]"""),
             UpdatedAt = DateTime.UtcNow
         };
 
@@ -128,7 +128,7 @@ public class DynamicEntityMapperTests
             Id = Guid.NewGuid(),
             TypeName = "Broken",
             SchemaVersion = 1,
-            Payload = """{invalid-json}""",
+            PayloadUtf8 = TestPayloads.Utf8("""{invalid-json}"""),
             UpdatedAt = DateTime.UtcNow
         };
 
@@ -145,7 +145,7 @@ public class DynamicEntityMapperTests
             Id = Guid.NewGuid(),
             TypeName = "Note",
             SchemaVersion = 1,
-            Payload = """{"Title":"Mapped","Priority":7}""",
+            PayloadUtf8 = TestPayloads.Utf8("""{"Title":"Mapped","Priority":7}"""),
             UpdatedAt = DateTime.UtcNow
         };
 

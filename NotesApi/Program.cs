@@ -241,37 +241,37 @@ static async Task InitializeDatabaseAsync(WebApplication app, IConfiguration con
     throw new InvalidOperationException("Database initialization failed after retries.");
 }
 
-static async Task<bool> HasMigrationHistoryAsync(AppDbContext context)
-{
-    var conn = context.Database.GetDbConnection();
-    var shouldClose = conn.State != System.Data.ConnectionState.Open;
+// static async Task<bool> HasMigrationHistoryAsync(AppDbContext context)
+// {
+//     var conn = context.Database.GetDbConnection();
+//     var shouldClose = conn.State != System.Data.ConnectionState.Open;
 
-    try
-    {
-        if (shouldClose)
-            await conn.OpenAsync();
+//     try
+//     {
+//         if (shouldClose)
+//             await conn.OpenAsync();
 
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            SELECT EXISTS (
-                SELECT 1 FROM information_schema.tables 
-                WHERE table_name = '__EFMigrationsHistory'
-            );
-            """;
+//         await using var cmd = conn.CreateCommand();
+//         cmd.CommandText = """
+//             SELECT EXISTS (
+//                 SELECT 1 FROM information_schema.tables 
+//                 WHERE table_name = '__EFMigrationsHistory'
+//             );
+//             """;
 
-        var result = await cmd.ExecuteScalarAsync();
-        return result is true;
-    }
-    catch
-    {
-        return false;
-    }
-    finally
-    {
-        if (shouldClose && conn.State == System.Data.ConnectionState.Open)
-            await conn.CloseAsync();
-    }
-}
+//         var result = await cmd.ExecuteScalarAsync();
+//         return result is true;
+//     }
+//     catch
+//     {
+//         return false;
+//     }
+//     finally
+//     {
+//         if (shouldClose && conn.State == System.Data.ConnectionState.Open)
+//             await conn.CloseAsync();
+//     }
+// }
 
 // using (var scope = app.Services.CreateScope())
 // {

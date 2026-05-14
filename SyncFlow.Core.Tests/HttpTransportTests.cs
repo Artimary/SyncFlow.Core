@@ -22,12 +22,12 @@ public class HttpTransportTests
                 Timestamp = DateTime.UtcNow,
                 Changes = new List<SyncEntity>
                 {
-                    new SyncEntity 
-                    { 
-                        Id = Guid.NewGuid(), 
+                    new SyncEntity
+                    {
+                        Id = Guid.NewGuid(),
                         TypeName = "Note",
                         SchemaVersion = 1,
-                        Payload = "{}",
+                        PayloadUtf8 = TestPayloads.Utf8("{}"),
                         UpdatedAt = DateTime.UtcNow,
                         IsDeleted = false
                     }
@@ -86,7 +86,7 @@ public class HttpTransportTests
                     Id = Guid.NewGuid(),
                     TypeName = "Note",
                     SchemaVersion = 1,
-                    Payload = "{}",
+                    PayloadUtf8 = TestPayloads.Utf8("{}"),
                     UpdatedAt = DateTime.UtcNow,
                     IsDeleted = false
                 }

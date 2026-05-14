@@ -138,31 +138,15 @@ public sealed class DebugNotesController : ControllerBase
             ?? typeof(Note).FullName
             ?? typeof(Note).Name;
 
-        var payloadJson = JsonSerializer.Serialize(note);
-
-        var syncEntity = new SyncEntity
-        {
-            Id = note.Id,
-            TypeName = typeName,
-            SchemaVersion = 1,
-            Payload = payloadJson,
-            UpdatedAt = note.UpdatedAt,
-            IsDeleted = isDeleted
-        };
-
-        _db.NoteVersions.Add(new NoteVersion
-        {
-            Id = Guid.NewGuid(),
-            NoteId = note.Id,
-            Data = payloadJson,
-            CreatedAt = note.UpdatedAt
-        });
+        var syncEntity = mapper.ToSyncEntity(typeName, schemaVersion: 1, note);
+        
+        syncEntity = syncEntity with { IsDeleted = isDeleted };
 
         var batch = new ChangeBatch
         {
             Id = Guid.NewGuid(),
             Timestamp = syncEntity.UpdatedAt,
-            Changes = new List<SyncEntity> { syncEntity }
+            Changes = [syncEntity]
         };
 
         await changeLogStore.SaveBatchAsync(batch, ct);

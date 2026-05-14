@@ -1,5 +1,4 @@
-using System;
-using System.Linq;
+using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -49,18 +48,18 @@ public static class SyncFlowEndpoints
 
             var responseTimestamp = nextSince?.UpdatedAt ?? DateTime.UtcNow;
 
-            var response = new ChangeBatch
+            var response = new ChangeBatchWire
             {
                 Id = BatchIdUtils.ComputeDeterministicBatchId(selectedChanges, responseTimestamp),
                 Timestamp = responseTimestamp,
-                Changes = selectedChanges
+                Changes = selectedChanges.Select(ToWire).ToList()
             };
 
             return Results.Ok(response);
         });
 
         endpoints.MapPost("/api/sync/apply", async (
-            ChangeBatch batch,
+            ChangeBatchWire batch,
             IChangeLogStore changeLogStore,
             SyncEngine syncEngine,
             ILoggerFactory loggerFactory) =>
@@ -69,55 +68,35 @@ public static class SyncFlowEndpoints
 
             if (batch?.Changes == null || batch.Changes.Count == 0)
             {
-                logger.LogWarning("POST /api/sync/apply: Empty batch received");
-                return Results.Ok(new SyncApplyResponse
-                {
-                    Applied = 0,
-                    Total = 0,
-                    AlreadyApplied = false,
-                    Message = "No changes"
-                });
+                return Results.Ok(new SyncApplyResponse { Applied = 0, Total = 0, AlreadyApplied = false, Message = "No changes" });
             }
 
-            logger.LogInformation("ApplyBatch start: Id={BatchId}, Changes={Count}", batch.Id, batch.Changes.Count);
+            var internalBatch = new ChangeBatch
+            {
+                Id = batch.Id,
+                Timestamp = batch.Timestamp,
+                Changes = batch.Changes.Select(ToInternal).ToList()
+            };
 
-            var alreadyApplied = await changeLogStore.HasAppliedAsync(batch.Id);
-            logger.LogInformation("ApplyBatch HasApplied={AlreadyApplied} for BatchId={BatchId}", alreadyApplied, batch.Id);
-
+            var alreadyApplied = await changeLogStore.HasAppliedAsync(internalBatch.Id);
             if (alreadyApplied)
             {
-                logger.LogInformation("Batch {BatchId} already applied, returning success without re-applying", batch.Id);
                 return Results.Ok(new SyncApplyResponse
                 {
-                    Applied = batch.Changes.Count,
-                    Total = batch.Changes.Count,
+                    Applied = internalBatch.Changes.Count,
+                    Total = internalBatch.Changes.Count,
                     AlreadyApplied = true,
                     Message = "Already applied"
                 });
             }
 
-            logger.LogInformation("Attempting to apply batch {BatchId} with {Count} changes", batch.Id, batch.Changes.Count);
-
-            var appliedCount = await syncEngine.ApplyBatchAsync(batch);
-
-            logger.LogInformation(
-                "ApplyBatch result: Applied={Applied}/{Total} for BatchId={BatchId}",
-                appliedCount,
-                batch.Changes.Count,
-                batch.Id);
-
-            if (appliedCount == 0)
-            {
-                logger.LogWarning(
-                    "ApplyBatchAsync returned 0 applied changes for BatchId={BatchId}. Possible reasons: repository missing, all entities already exist, or apply errors.",
-                    batch.Id);
-            }
+            var appliedCount = await syncEngine.ApplyBatchAsync(internalBatch);
 
             return Results.Ok(new SyncApplyResponse
             {
                 Applied = appliedCount,
-                Total = batch.Changes.Count,
-                AlreadyApplied = await changeLogStore.HasAppliedAsync(batch.Id),
+                Total = internalBatch.Changes.Count,
+                AlreadyApplied = await changeLogStore.HasAppliedAsync(internalBatch.Id),
                 Message = appliedCount == 0 ? "No changes applied" : "Applied"
             });
         });
@@ -170,6 +149,26 @@ public static class SyncFlowEndpoints
 
         return endpoints;
     }
+
+    private static SyncEntityWire ToWire(SyncEntity entity) => new()
+    {
+        Id = entity.Id,
+        TypeName = entity.TypeName,
+        SchemaVersion = entity.SchemaVersion,
+        Payload = System.Text.Encoding.UTF8.GetString(entity.PayloadUtf8),
+        UpdatedAt = entity.UpdatedAt,
+        IsDeleted = entity.IsDeleted
+    };
+
+    private static SyncEntity ToInternal(SyncEntityWire entity) => new()
+    {
+        Id = entity.Id,
+        TypeName = entity.TypeName,
+        SchemaVersion = entity.SchemaVersion,
+        PayloadUtf8 = System.Text.Encoding.UTF8.GetBytes(entity.Payload ?? "{}"),
+        UpdatedAt = entity.UpdatedAt,
+        IsDeleted = entity.IsDeleted
+    };
 }
 
 public sealed class SyncApplyResponse

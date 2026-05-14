@@ -20,7 +20,7 @@ public class FileStoresTests
             {
                 Id = Guid.NewGuid(),
                 Timestamp = DateTime.UtcNow,
-                Changes = [new SyncEntity { Id = Guid.NewGuid(), Payload = "{}" }]
+                Changes = [new SyncEntity { Id = Guid.NewGuid(), PayloadUtf8 = TestPayloads.Utf8("{}") }]
             };
 
             await store.SaveBatchAsync(batch);
@@ -104,7 +104,7 @@ public class FileStoresTests
                         Id = Guid.NewGuid(),
                         TypeName = "Note",
                         SchemaVersion = 1,
-                        Payload = """{"Title":"A"}""",
+                        PayloadUtf8 = TestPayloads.Utf8("""{"Title":"A"}"""),
                         UpdatedAt = DateTime.UtcNow
                     }
                 ]

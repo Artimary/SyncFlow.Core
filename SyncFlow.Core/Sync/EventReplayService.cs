@@ -1,3 +1,4 @@
+using System.Text;
 using SyncFlow.Core.Models;
 
 namespace SyncFlow.Core.Sync;
@@ -21,11 +22,12 @@ public sealed class EventReplayService
                 Id = e.EntityId,
                 TypeName = e.TypeName,
                 SchemaVersion = e.SchemaVersion,
-                Payload = e.Payload,
+                PayloadUtf8 = Encoding.UTF8.GetBytes(e.Payload ?? "{}"),
                 UpdatedAt = e.OccurredAtUtc,
                 IsDeleted = e.Operation == ChangeOperation.Delete
             };
         }
+
         return state;
     }
 }

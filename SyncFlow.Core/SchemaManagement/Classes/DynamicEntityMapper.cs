@@ -9,11 +9,11 @@ public sealed class DynamicEntityMapper : IDynamicEntityMapper
 {
     public SyncEntity ToSyncEntity(string typeName, int schemaVersion, object model, Guid? id = null, DateTime? updatedAtUtc = null)
     {
-        string payload = model switch
+        byte[] payloadUtf8 = model switch
         {
-            JsonObject jo => jo.ToJsonString(),
-            JsonNode node => node.ToJsonString(),
-            _ => JsonSerializer.Serialize(model)
+            JsonObject jo => JsonSerializer.SerializeToUtf8Bytes(jo),
+            JsonNode node => JsonSerializer.SerializeToUtf8Bytes(node),
+            _ => JsonSerializer.SerializeToUtf8Bytes(model)
         };
 
         return new SyncEntity
@@ -21,17 +21,17 @@ public sealed class DynamicEntityMapper : IDynamicEntityMapper
             Id = id ?? Guid.NewGuid(),
             TypeName = typeName,
             SchemaVersion = schemaVersion,
-            Payload = payload,
+            PayloadUtf8 = payloadUtf8,
             UpdatedAt = updatedAtUtc ?? DateTime.UtcNow
         };
     }
 
     public JsonObject ToJsonObject(SyncEntity entity)
     {
-        var node = JsonNode.Parse(entity.Payload);
+        var node = JsonNode.Parse(entity.PayloadUtf8);
         return node as JsonObject ?? new JsonObject();
     }
 
     public T ToModel<T>(SyncEntity entity)
-        => JsonSerializer.Deserialize<T>(entity.Payload)!;
+        => JsonSerializer.Deserialize<T>(entity.PayloadUtf8)!;
 }

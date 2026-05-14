@@ -10,7 +10,9 @@ param(
 
     [int]$Count = 10000,
     [int]$BatchSize = 1000,
-    [int]$TimeoutSec = 300
+    [int]$TimeoutSec = 300,
+    
+    [int]$BulkLoadTimeoutSec = 300
 )
 
 Set-StrictMode -Version Latest
@@ -48,6 +50,7 @@ New-Item -ItemType Directory -Force -Path $runDir | Out-Null
 $nodeCsv = Join-Path $runDir 'node-samples.csv'
 $clusterCsv = Join-Path $runDir 'cluster-samples.csv'
 $summaryCsv = Join-Path $runDir 'summary.csv'
+$agentSummaryCsv = Join-Path $runDir 'agent-summary.csv'
 
 $warmupCount = [Math]::Min($Count, [Math]::Max(10, [Math]::Min(1000, [int][Math]::Ceiling($Count * 0.01))))
 
@@ -344,7 +347,8 @@ $bulkLoadCore = {
         [string]$Entity,
         [int]$Count,
         [int]$BatchSize,
-        [string]$RunId
+        [string]$RunId,
+        [int]$TimeoutSec
     )
 
     $batchCount = [Math]::Ceiling($Count / $BatchSize)
@@ -373,7 +377,7 @@ $bulkLoadCore = {
                 -Method Post `
                 -Uri "$BaseUrl/api/debug/$entityPath/bulk" `
                 -ContentType 'application/json' `
-                -TimeoutSec 60 `
+                -TimeoutSec $TimeoutSec `
                 -Body ($body | ConvertTo-Json -Depth 4)
 
             $created += $resp.inserted
@@ -396,37 +400,36 @@ $bulkLoadCore = {
 
 function Invoke-BulkLoad {
     param(
-        [Parameter(Mandatory)][string]$BaseUrl,
-        [Parameter(Mandatory)][string]$Entity,
-        [int]$Count = 10000,
-        [int]$BatchSize = 1000,
-        [string]$RunId = "test"
+        [string]$Entity,
+        [string]$BaseUrl,
+        [int]$Count,
+        [int]$BatchSize
     )
 
     Write-Host "Starting bulk load: $Entity x $Count (BatchSize: $BatchSize)"
     
     $body = @{
-        entity = $Entity
         count = $Count
         batchSize = $BatchSize
-        fullNamePrefix = "$Entity-Load-$RunId"
-        addressPrefix = "Sync-Test-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+        fullNamePrefix = $Entity
+        addressPrefix = "Address"
+    } | ConvertTo-Json
+
+    $endpoint = switch ($Entity) {
+        'Resident' { '/api/debug/residents/bulk' }
+        'Note' { '/api/debug/notes/bulk' }
+        default { throw "Unknown entity: $Entity" }
     }
 
-    Write-Host "POST $BaseUrl/api/debug/$([System.Char]::ToLowerInvariant($Entity[0]))$($Entity.Substring(1))/bulk"
-
-    $entityPath = switch ($Entity) {
-        'Resident' { 'residents' }
-        'Note'     { 'notes' }
-        default    { throw "Unknown entity: $Entity" }
-    }
+    $url = "$BaseUrl$endpoint"
+    Write-Host "POST $url"
 
     $result = Invoke-RestMethod `
+        -Uri $url `
         -Method Post `
-        -Uri "$BaseUrl/api/debug/$entityPath/bulk" `
         -ContentType 'application/json' `
-        -TimeoutSec 120 `
-        -Body ($body | ConvertTo-Json -Depth 4)
+        -Body $body `
+        -TimeoutSec 120
 
     Write-Host "Bulk load completed:"
     Write-Host "  Requested: $($result.requested)"
@@ -443,21 +446,19 @@ function Start-BulkLoadJob {
     param(
         [Parameter(Mandatory)][string]$BaseUrl,
         [Parameter(Mandatory)][string]$Entity,
-        [Parameter(Mandatory)][string]$Mode,
         [Parameter(Mandatory)][int]$Count,
         [Parameter(Mandatory)][int]$BatchSize,
-        [Parameter(Mandatory)][int]$TimeoutSec,
-        [Parameter(Mandatory)][string]$RunId
+        [Parameter(Mandatory)][string]$RunId,
+        [Parameter(Mandatory)][int]$BulkLoadTimeoutSec
     )
 
     Start-Job -ScriptBlock $bulkLoadCore -ArgumentList @(
         $BaseUrl,
         $Entity,
-        $Mode,
         $Count,
         $BatchSize,
-        $TimeoutSec,
-        $RunId
+        $RunId,
+        $BulkLoadTimeoutSec
     )
 }
 
@@ -562,24 +563,75 @@ try {
         }
     }
 
+    function Get-LastIdFromResult {
+        param($res)
+
+        if ($null -eq $res) { return $null }
+
+        $items = @($res)
+
+        # Найти последний элемент с LastId или lastId
+        $candidate = $items | Where-Object {
+            $_ -and (
+                $_.PSObject.Properties['LastId'] -ne $null -or
+                $_.PSObject.Properties['lastId'] -ne $null
+            )
+        } | Select-Object -Last 1
+
+        if ($candidate) {
+            if ($candidate.PSObject.Properties['LastId']) { return $candidate.LastId }
+            if ($candidate.PSObject.Properties['lastId']) { return $candidate.lastId }
+        }
+
+        # Если есть единственное значение, попытаться взять его как строку/Guid
+        $lastItem = $items | Select-Object -Last 1
+        if ($lastItem -is [string]) {
+            return $lastItem
+        }
+
+        $s = $lastItem.ToString()
+        if ([guid]::TryParse($s, [ref]([guid]::Empty))) { return $s }
+
+        return $null
+    }
+
     $startedAtUtc = [DateTime]::UtcNow
     Add-Snapshot -TimestampUtc $startedAtUtc
 
     Write-Host "Main load: $Count records..."
-    $mainJob = Start-Job -ScriptBlock $bulkLoadCore -ArgumentList @(
-        $agentPlan[0].HostUrl,
-        $Entity,
-        $Count,
-        $BatchSize,
-        $runId
-    )
+
+    $mainJob = Start-BulkLoadJob `
+        -BaseUrl $agentPlan[0].HostUrl `
+        -Entity $Entity `
+        -Count $Count `
+        -BatchSize $BatchSize `
+        -RunId $runId `
+        -BulkLoadTimeoutSec $BulkLoadTimeoutSec
+
+    # Дождаться завершения
+    $waited = $mainJob | Wait-Job -Timeout $TimeoutSec
+
+    if ($waited.State -eq 'Failed') {
+        Write-Host "ERROR: Bulk-load job failed!" -ForegroundColor Red
+        $mainJob | Receive-Job -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+        throw "Bulk-load job failed."
+    }
+
+    if ($waited.State -eq 'Running') {
+        Write-Host "ERROR: Bulk-load job timeout after $TimeoutSec seconds!" -ForegroundColor Red
+        $mainJob | Stop-Job
+        throw "Bulk-load job timeout."
+    }
+
+    # НЕ вызывать Receive-Job здесь — оставляем чтение результата один раз в ветке 'Completed'
+    $mainResult = $null
+    $idVal = $null
+    $markerId = [guid]::Empty
 
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     $deadline = (Get-Date).AddSeconds($TimeoutSec)
     $loadCompleted = $false
     $replicated = $false
-    $markerId = [guid]::Empty
-    $mainResult = $null
 
     while ((Get-Date) -lt $deadline) {
         Add-Snapshot -TimestampUtc ([DateTime]::UtcNow)
@@ -587,9 +639,11 @@ try {
         if (-not $loadCompleted) {
             switch ($mainJob.State) {
                 'Completed' {
-                    $mainResult = Receive-Job -Job $mainJob -ErrorAction Stop
-                    # ✅ ИСПРАВЛЕНИЕ: используем LastId
-                    $markerId = [guid]$mainResult.LastId
+                    # Прочитать вывод один раз и извлечь LastId
+                    $mainResult = $mainJob | Receive-Job -ErrorAction SilentlyContinue
+                    $idVal = Get-LastIdFromResult $mainResult
+                    if (-not $idVal) { throw "Bulk-load job returned no LastId." }
+                    $markerId = [guid]$idVal
                     $loadCompleted = $true
                     Write-Host "Load completed: created=$($mainResult.Created), batches=$($mainResult.BatchCount), marker=$markerId"
                 }
@@ -638,6 +692,34 @@ try {
     $clusterNetTxDeltaBytes = [int64]($clusterLast.NetTxBytes - $clusterFirst.NetTxBytes)
     $clusterNetDeltaBytes = [int64](($clusterLast.NetRxBytes + $clusterLast.NetTxBytes) - ($clusterFirst.NetRxBytes + $clusterFirst.NetTxBytes))
 
+    $agentSamples = @($nodeSamples | Where-Object Role -eq 'agent')
+    $agentSummaries = foreach ($group in ($agentSamples | Group-Object Container)) {
+        $samples = @($group.Group | Sort-Object TimestampUtc)
+        if ($samples.Count -eq 0) { continue }
+
+        $first = $samples[0]
+        $last = $samples[-1]
+
+        $avgCpu = [math]::Round((($samples | Measure-Object CpuPercent -Average).Average), 2)
+        $peakCpu = [math]::Round((($samples | Measure-Object CpuPercent -Maximum).Maximum), 2)
+
+        $avgMemBytes = [int64]((($samples | Measure-Object MemUsedBytes -Average).Average))
+        $peakMemBytes = [int64]((($samples | Measure-Object MemUsedBytes -Maximum).Maximum))
+
+        [pscustomobject]@{
+            RunId          = $runId
+            Container      = $group.Name
+            NodeIndex      = $samples[0].NodeIndex
+            AvgCpuPercent  = $avgCpu
+            PeakCpuPercent = $peakCpu
+            AvgMemMiB      = [math]::Round($avgMemBytes / 1MB, 2)
+            PeakMemMiB     = [math]::Round($peakMemBytes / 1MB, 2)
+            NetRxDeltaMiB   = [math]::Round(($last.NetRxBytes - $first.NetRxBytes) / 1MB, 2)
+            NetTxDeltaMiB   = [math]::Round(($last.NetTxBytes - $first.NetTxBytes) / 1MB, 2)
+            SampleCount    = $samples.Count
+        }
+    }
+
     $logicalCores = [Environment]::ProcessorCount
     $hostMemoryBytes = 0L
     try {
@@ -678,21 +760,33 @@ try {
         NodeSamplesCsv          = $nodeCsv
         ClusterSamplesCsv       = $clusterCsv
         SummaryCsv              = $summaryCsv
+        AgentSummaryCsv         = $agentSummaryCsv
     }
 
     $nodeSamples | Export-Csv -NoTypeInformation -Encoding UTF8 -Path $nodeCsv
     $clusterSamples | Export-Csv -NoTypeInformation -Encoding UTF8 -Path $clusterCsv
+    if ($agentSummaries) {
+        $agentSummaries | Export-Csv -NoTypeInformation -Encoding UTF8 -Path $agentSummaryCsv
+    }
     $summary | Export-Csv -NoTypeInformation -Encoding UTF8 -Path $summaryCsv
 
     Write-Host ""
     $summary | Select-Object RunId, Mode, Entity, Nodes, Count, BatchSize, ElapsedMs, Replicated, LoadCompleted, ClusterAvgCpuPercent, ClusterPeakCpuPercent, ClusterPeakMemMiB, ClusterNetDeltaMiB, HostCpuPeakPercentApprox, HostMemPeakPercentApprox, MarkerId |
         Format-Table -AutoSize
 
+    if ($agentSummaries) {
+        Write-Host ""
+        Write-Host "Agent summary:"
+        $agentSummaries | Sort-Object NodeIndex, Container |
+            Format-Table -AutoSize
+    }
+
     Write-Host ""
     Write-Host "Saved:"
     Write-Host "  $nodeCsv"
     Write-Host "  $clusterCsv"
     Write-Host "  $summaryCsv"
+    Write-Host "  $agentSummaryCsv"
 
     if (-not $loadCompleted -or -not $replicated) {
         throw "Run finished with timeout. Inspect CSVs in $runDir"

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -26,16 +27,12 @@ public sealed class DynamicConflictResolver
         var targetVersion = Math.Max(local.SchemaVersion, incoming.SchemaVersion);
         var winner = ChooseWinner(local, incoming);
 
-        // Tombstone — без парсинга JSON
         if (winner.IsDeleted)
-        {
             return winner with { SchemaVersion = targetVersion };
-        }
 
-        // Парсим только то, что реально нужно для merge
         var winnerPayload = UpgradePayload(winner, targetVersion, ReferenceEquals(winner, local) ? "local" : "incoming");
         var loser = ReferenceEquals(winner, local) ? incoming : local;
-        var loserPayload = UpgradePayload(loser, targetVersion, ReferenceEquals(loser, local) ? "incoming" : "local");
+        var loserPayload = UpgradePayload(loser, targetVersion, ReferenceEquals(winner, local) ? "incoming" : "local");
 
         var merged = winnerPayload.DeepClone() as JsonObject ?? new JsonObject();
         MergeMissingFields(merged, loserPayload);
@@ -45,7 +42,7 @@ public sealed class DynamicConflictResolver
             Id = winner.Id,
             TypeName = winner.TypeName,
             SchemaVersion = targetVersion,
-            Payload = merged.ToJsonString(),
+            PayloadUtf8 = JsonSerializer.SerializeToUtf8Bytes(merged),
             UpdatedAt = winner.UpdatedAt,
             IsDeleted = false
         };
@@ -62,18 +59,14 @@ public sealed class DynamicConflictResolver
 
     private JsonObject UpgradePayload(SyncEntity entity, int targetVersion, string side)
     {
-        var payload = JsonNode.Parse(entity.Payload) as JsonObject ?? new JsonObject();
+        var payload = JsonNode.Parse(entity.PayloadUtf8) as JsonObject ?? new JsonObject();
 
         if (entity.SchemaVersion >= targetVersion)
             return payload;
 
         _logger.LogDebug(
             "Upgrading {Side} {Type} {Id} from v{From} to v{To}",
-            side,
-            entity.TypeName,
-            entity.Id,
-            entity.SchemaVersion,
-            targetVersion);
+            side, entity.TypeName, entity.Id, entity.SchemaVersion, targetVersion);
 
         return _migrations.Upgrade(entity.TypeName, entity.SchemaVersion, targetVersion, payload);
     }

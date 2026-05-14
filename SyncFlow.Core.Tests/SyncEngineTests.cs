@@ -58,7 +58,7 @@ public class SyncEngineTests
                 return;
             }
 
-            var model = JsonSerializer.Deserialize<T>(incoming.Payload);
+            var model = JsonSerializer.Deserialize<T>(incoming.PayloadUtf8);
             if (model is null)
                 throw new InvalidOperationException("Failed to deserialize payload.");
 
@@ -181,7 +181,8 @@ public class SyncEngineTests
         var batch = CreateBatch(
             taskId,
             schemaVersion: 1,
-            payload: JsonSerializer.Serialize(new TaskItem { Id = taskId, Title = "remote", Priority = 1 }));
+            payload: TestPayloads.Utf8(JsonSerializer.Serialize(new TaskItem { Id = taskId, Title = "remote", Priority = 1 }))
+        );
 
         var log = new FakeChangeLogStore();
         var transport = new FakeTransport { PullBatch = batch };
@@ -219,7 +220,7 @@ public class SyncEngineTests
                     Id = goodId,
                     TypeName = TaskItemTypeName,
                     SchemaVersion = 1,
-                    Payload = JsonSerializer.Serialize(new TaskItem { Id = goodId, Title = "ok", Priority = 1 }),
+                    PayloadUtf8 = TestPayloads.Utf8(JsonSerializer.Serialize(new TaskItem { Id = goodId, Title = "ok", Priority = 1 })),
                     UpdatedAt = now,
                     IsDeleted = false
                 },
@@ -228,7 +229,7 @@ public class SyncEngineTests
                     Id = badId,
                     TypeName = "UnknownType",
                     SchemaVersion = 1,
-                    Payload = "{}",
+                    PayloadUtf8 = TestPayloads.Utf8("{}"),
                     UpdatedAt = now,
                     IsDeleted = false
                 }
@@ -273,7 +274,7 @@ public class SyncEngineTests
         var engine = new SyncEngine(log, transport, "agent-x", provider, CreateSchemaManager(), null);
 
         // prepare local changes
-        var batch = CreateBatch(Guid.NewGuid(), 1, """{"Title":"A"}""");
+        var batch = CreateBatch(Guid.NewGuid(), 1, TestPayloads.Utf8("""{"Title":"A"}"""));
         await log.SaveBatchAsync(batch);
 
         transport.PushResult = true;
@@ -293,7 +294,7 @@ public class SyncEngineTests
         var engine = new SyncEngine(log, transport, "agent-x", provider, CreateSchemaManager(), null);
 
         // create local changes
-        var batch = CreateBatch(Guid.NewGuid(), 1, """{"Title":"A"}""");
+        var batch = CreateBatch(Guid.NewGuid(), 1, TestPayloads.Utf8("""{"Title":"A"}"""));
         await log.SaveBatchAsync(batch);
 
         var result = await engine.PushAsync(new Uri("http://peer1:8080"));
@@ -319,7 +320,7 @@ public class SyncEngineTests
         var batch = CreateBatch(
             Guid.NewGuid(),
             1,
-            JsonSerializer.Serialize(new TaskItem { Id = Guid.NewGuid(), Title = "x", Priority = 1 }));
+            TestPayloads.Utf8(JsonSerializer.Serialize(new TaskItem { Id = Guid.NewGuid(), Title = "x", Priority = 1 })));
 
         var applied = await engine.ApplyBatchAsync(batch);
 
@@ -334,7 +335,7 @@ public class SyncEngineTests
         var batch = CreateBatch(
             taskId,
             1,
-            JsonSerializer.Serialize(new TaskItem { Id = taskId, Title = "test", Priority = 2 }));
+            TestPayloads.Utf8(JsonSerializer.Serialize(new TaskItem { Id = taskId, Title = "test", Priority = 2 })));
 
         var log = new FakeChangeLogStore();
         var transport = new FakeTransport();
@@ -365,7 +366,7 @@ public class SyncEngineTests
                     Id = Guid.NewGuid(),
                     TypeName = "UnknownType",
                     SchemaVersion = 1,
-                    Payload = "{}",
+                    PayloadUtf8 = TestPayloads.Utf8("{}"),
                     UpdatedAt = DateTime.UtcNow,
                     IsDeleted = false
                 }
@@ -391,7 +392,7 @@ public class SyncEngineTests
         var batch = CreateBatch(
             taskId,
             2,
-            JsonSerializer.Serialize(new TaskItem { Id = taskId, Title = "test", Priority = 1 }));
+            TestPayloads.Utf8(JsonSerializer.Serialize(new TaskItem { Id = taskId, Title = "test", Priority = 1 })));
 
         var log = new FakeChangeLogStore();
         var transport = new FakeTransport
@@ -440,7 +441,7 @@ public class SyncEngineTests
                     Id = taskId,
                     TypeName = TaskItemTypeName,
                     SchemaVersion = 1,
-                    Payload = "{}",
+                    PayloadUtf8 = TestPayloads.Utf8("{}"),
                     UpdatedAt = DateTime.UtcNow,
                     IsDeleted = true
                 }
@@ -480,24 +481,23 @@ public class SyncEngineTests
         return registry;
     }
 
-    private static ChangeBatch CreateBatch(Guid id, int schemaVersion, string payload, DateTime? timestamp = null)
+    private static ChangeBatch CreateBatch(Guid id, int schemaVersion, byte[] payload, DateTime? timestamp = null)
     {
+        var entity = new SyncEntity
+        {
+            Id = id,
+            TypeName = TaskItemTypeName,
+            SchemaVersion = schemaVersion,
+            PayloadUtf8 = payload,
+            UpdatedAt = timestamp ?? DateTime.UtcNow,
+            IsDeleted = false
+        };
+
         return new ChangeBatch
         {
             Id = Guid.NewGuid(),
             Timestamp = timestamp ?? DateTime.UtcNow,
-            Changes = new List<SyncEntity>
-            {
-                new()
-                {
-                    Id = id,
-                    TypeName = TaskItemTypeName,
-                    SchemaVersion = schemaVersion,
-                    Payload = payload,
-                    UpdatedAt = timestamp ?? DateTime.UtcNow,
-                    IsDeleted = false
-                }
-            }
+            Changes = [entity]
         };
     }
 }

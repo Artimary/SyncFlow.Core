@@ -59,15 +59,7 @@ public sealed class SyncEngine
         var cursorKey = peer.ToString();
         var cursor = await _log.GetCursorAsync(cursorKey, ct);
 
-        ChangeBatch? batch;
-        if (_transport is SyncFlow.Core.Sync.HttpTransport httpTransport)
-        {
-            batch = await httpTransport.PullAsyncWithOperationId(peer, cursor?.LastSyncTime, cursor?.LastOperationId, _pullLimit, ct);
-        }
-        else
-        {
-            batch = await _transport.PullAsync(peer, cursor?.LastSyncTime, _pullLimit, ct);
-        }
+        var batch = await _transport.PullAsync(peer, cursor?.LastSyncTime, _pullLimit, ct);
 
         if (batch == null || batch.Changes == null || batch.Changes.Count == 0)
         {

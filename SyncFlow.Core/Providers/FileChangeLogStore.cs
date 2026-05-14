@@ -1,10 +1,6 @@
 using System.Collections.Concurrent;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
 using System.Text.Json;
-using System.Threading;
-using System.Threading.Tasks;
+using System.Text.Json.Nodes;
 using SyncFlow.Core.Abstractions;
 using SyncFlow.Core.Models;
 
@@ -41,40 +37,35 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
         await _gate.WaitAsync(ct);
         try
         {
-            // Prevent duplicate append of the same batch id
             if (_appliedBatchIds.ContainsKey(batch.Id))
                 return;
 
-            await AppendBatchAsync(batch, ct);
             _batches.Add(batch);
             _appliedBatchIds[batch.Id] = true;
+
+            await AppendBatchAsync(batch, ct);
         }
-        finally
-        {
-            _gate.Release();
-        }
+        finally { _gate.Release(); }
     }
 
     public async Task<IEnumerable<ChangeBatch>> GetChangesSinceAsync(string remoteAgentId, DateTime since, CancellationToken ct = default)
+{
+    var peerKey = NormalizeKey(remoteAgentId);
+
+    await _gate.WaitAsync(ct);
+    try
     {
-        var peerKey = NormalizeKey(remoteAgentId);
+        var peerDelivered = _deliveredByPeer.TryGetValue(peerKey, out var delivered)
+            ? delivered
+            : new ConcurrentDictionary<Guid, bool>();
 
-        await _gate.WaitAsync(ct);
-        try
-        {
-            _deliveredByPeer.TryGetValue(peerKey, out var deliveredSet);
-
-            return _batches
-                .Where(b => b.Timestamp >= since && !(deliveredSet?.ContainsKey(b.Id) ?? false))
-                .OrderBy(b => b.Timestamp)
-                .ThenBy(b => b.Id)
-                .ToList();
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        return _batches
+            .Where(b => b.Timestamp > since && !peerDelivered.ContainsKey(b.Id))
+            .OrderBy(b => b.Timestamp)
+            .ToList();
     }
+    finally { _gate.Release(); }
+}
 
     public Task<SyncCursor?> GetCursorAsync(string remoteAgentId, CancellationToken ct = default)
     {
@@ -92,10 +83,7 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
             _cursors[peerKey] = cursor;
             await SaveCursorsToFileAsync(ct);
         }
-        finally
-        {
-            _gate.Release();
-        }
+        finally { _gate.Release(); }
     }
 
     public Task<bool> HasAppliedAsync(Guid batchId, CancellationToken ct = default)
@@ -108,18 +96,11 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
         await _gate.WaitAsync(ct);
         try
         {
-            // Durable immediately: no delayed queue, no loss on crash before flush
-            _appliedBatchIds[batchId] = true;
-
-            var deliveredForPeer = _deliveredByPeer.GetOrAdd(peerKey, _ => new ConcurrentDictionary<Guid, bool>());
-            deliveredForPeer[batchId] = true;
-
+            var peerDelivered = _deliveredByPeer.GetOrAdd(peerKey, _ => new ConcurrentDictionary<Guid, bool>());
+            peerDelivered[batchId] = true;
             await SaveDeliveredToFileAsync(ct);
         }
-        finally
-        {
-            _gate.Release();
-        }
+        finally { _gate.Release(); }
     }
 
     private void LoadBatches()
@@ -127,49 +108,45 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
         if (!File.Exists(_filePath))
             return;
 
-        var firstNonEmptyLine = File.ReadLines(_filePath)
-            .FirstOrDefault(line => !string.IsNullOrWhiteSpace(line));
-
-        if (string.IsNullOrWhiteSpace(firstNonEmptyLine))
-            return;
-
-        if (firstNonEmptyLine.TrimStart().StartsWith("[", StringComparison.Ordinal))
-        {
-            var legacyContent = File.ReadAllText(_filePath);
-            if (string.IsNullOrWhiteSpace(legacyContent))
-                return;
-
-            var legacyBatches = JsonSerializer.Deserialize<List<ChangeBatch>>(legacyContent) ?? new List<ChangeBatch>();
-
-            foreach (var batch in legacyBatches)
-            {
-                _batches.Add(batch);
-                _appliedBatchIds[batch.Id] = true;
-            }
-
-            if (legacyBatches.Count == 0)
-            {
-                File.WriteAllText(_filePath, string.Empty);
-            }
-            else
-            {
-                RewriteAsNdjson(legacyBatches);
-            }
-
-            return;
-        }
-
-        foreach (var line in File.ReadLines(_filePath))
+        var lines = File.ReadAllLines(_filePath);
+        foreach (var line in lines)
         {
             if (string.IsNullOrWhiteSpace(line))
                 continue;
 
-            var batch = JsonSerializer.Deserialize<ChangeBatch>(line);
-            if (batch is null)
-                continue;
+            try
+            {
+                // ✅ Сначала пытаемся новый формат (ChangeBatchWire)
+                var wire = JsonSerializer.Deserialize<ChangeBatchWire>(line);
+                if (wire != null)
+                {
+                    var batch = ToInternal(wire);
+                    _batches.Add(batch);
+                    _appliedBatchIds[batch.Id] = true;
+                    continue;
+                }
+            }
+            catch (JsonException)
+            {
+                // Если новый формат не подошёл, пытаемся старый
+            }
 
-            _batches.Add(batch);
-            _appliedBatchIds[batch.Id] = true;
+            try
+            {
+                // ✅ Пытаемся старый формат (для совместимости)
+                var oldBatch = JsonSerializer.Deserialize<OldChangeBatchFormat>(line);
+                if (oldBatch != null)
+                {
+                    var batch = MigrateFromOldFormat(oldBatch);
+                    _batches.Add(batch);
+                    _appliedBatchIds[batch.Id] = true;
+                }
+            }
+            catch (JsonException ex)
+            {
+                // Логируем, но не падаем
+                System.Diagnostics.Debug.WriteLine($"Failed to deserialize batch line: {ex.Message}");
+            }
         }
     }
 
@@ -179,15 +156,17 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
             return;
 
         var json = File.ReadAllText(_cursorsFilePath);
+
         if (string.IsNullOrWhiteSpace(json))
             return;
 
         var cursors = JsonSerializer.Deserialize<Dictionary<string, SyncCursor>>(json);
+
         if (cursors is null)
             return;
 
-        foreach (var (key, cursor) in cursors)
-            _cursors[key] = cursor;
+        foreach (var kv in cursors)
+            _cursors[kv.Key] = kv.Value;
     }
 
     private void LoadDelivered()
@@ -196,56 +175,60 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
             return;
 
         var json = File.ReadAllText(_deliveredFilePath);
+
         if (string.IsNullOrWhiteSpace(json))
             return;
 
-        var delivered = JsonSerializer.Deserialize<Dictionary<string, List<Guid>>>(json);
+        var delivered = JsonSerializer.Deserialize<Dictionary<string, Dictionary<Guid, bool>>>(json);
+
         if (delivered is null)
             return;
 
-        foreach (var (peerKey, batchIds) in delivered)
+        foreach (var peerKv in delivered)
         {
-            var set = _deliveredByPeer.GetOrAdd(peerKey, _ => new ConcurrentDictionary<Guid, bool>());
+            var peerDict = new ConcurrentDictionary<Guid, bool>();
+            foreach (var batchKv in peerKv.Value)
+                peerDict[batchKv.Key] = batchKv.Value;
 
-            foreach (var batchId in batchIds)
-            {
-                set[batchId] = true;
-                _appliedBatchIds[batchId] = true;
-            }
+            _deliveredByPeer[peerKv.Key] = peerDict;
         }
     }
 
     private async Task AppendBatchAsync(ChangeBatch batch, CancellationToken ct)
     {
-        var line = JsonSerializer.Serialize(batch);
+        var wire = ToWire(batch);
+        var line = JsonSerializer.Serialize(wire);
         await File.AppendAllTextAsync(_filePath, line + Environment.NewLine, ct);
     }
 
     private void RewriteAsNdjson(IEnumerable<ChangeBatch> batches)
     {
-        var lines = batches.Select(b => JsonSerializer.Serialize(b));
+        var lines = batches
+            .Select(b => JsonSerializer.Serialize(ToWire(b)))
+            .ToList();
+
         File.WriteAllLines(_filePath, lines);
     }
 
     private async Task SaveCursorsToFileAsync(CancellationToken ct)
     {
-        var json = JsonSerializer.Serialize(_cursors.ToDictionary(k => k.Key, v => v.Value));
+        var json = JsonSerializer.Serialize(_cursors.ToDictionary(x => x.Key, x => x.Value));
         await File.WriteAllTextAsync(_cursorsFilePath, json, ct);
     }
 
     private async Task SaveDeliveredToFileAsync(CancellationToken ct)
     {
-        var snapshot = _deliveredByPeer.ToDictionary(
-            kv => kv.Key,
-            kv => kv.Value.Where(x => x.Value).Select(x => x.Key).ToList());
+        var dict = _deliveredByPeer.ToDictionary(
+            x => x.Key,
+            x => (Dictionary<Guid, bool>)x.Value.ToDictionary(kv => kv.Key, kv => kv.Value));
 
-        var json = JsonSerializer.Serialize(snapshot);
+        var json = JsonSerializer.Serialize(dict);
         await File.WriteAllTextAsync(_deliveredFilePath, json, ct);
     }
 
     private void EnsureStorageDirectory()
     {
-        var directory = Path.GetDirectoryName(Path.GetFullPath(_filePath));
+        var directory = Path.GetDirectoryName(_filePath);
         if (!string.IsNullOrWhiteSpace(directory))
             Directory.CreateDirectory(directory);
     }
@@ -255,17 +238,97 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        await _gate.WaitAsync(CancellationToken.None);
+        await _gate.WaitAsync();
         try
         {
-            await SaveDeliveredToFileAsync(CancellationToken.None);
-            await SaveCursorsToFileAsync(CancellationToken.None);
+            RewriteAsNdjson(_batches);
         }
         finally
         {
-            _gate.Release();
+            _gate.Dispose();
         }
+    }
 
-        _gate.Dispose();
+    // ===== Wire format conversion =====
+
+    private static ChangeBatchWire ToWire(ChangeBatch batch) => new()
+    {
+        Id = batch.Id,
+        Timestamp = batch.Timestamp,
+        Changes = batch.Changes.Select(e => new SyncEntityWire
+        {
+            Id = e.Id,
+            TypeName = e.TypeName,
+            SchemaVersion = e.SchemaVersion,
+            Payload = System.Text.Encoding.UTF8.GetString(e.PayloadUtf8),
+            UpdatedAt = e.UpdatedAt,
+            IsDeleted = e.IsDeleted
+        }).ToList()
+    };
+
+    private static ChangeBatch ToInternal(ChangeBatchWire batch) => new()
+    {
+        Id = batch.Id,
+        Timestamp = batch.Timestamp,
+        Changes = batch.Changes.Select(e => new SyncEntity
+        {
+            Id = e.Id,
+            TypeName = e.TypeName,
+            SchemaVersion = e.SchemaVersion,
+            PayloadUtf8 = System.Text.Encoding.UTF8.GetBytes(e.Payload ?? "{}"),
+            UpdatedAt = e.UpdatedAt,
+            IsDeleted = e.IsDeleted
+        }).ToList()
+    };
+
+    // ===== Migration from old format =====
+
+    /// <summary>
+    /// Преобразует старый формат в новый.
+    /// Старый формат имел Payload как string в OldSyncEntity.
+    /// </summary>
+    private static ChangeBatch MigrateFromOldFormat(OldChangeBatchFormat oldBatch)
+    {
+        var newChanges = oldBatch.Changes.Select(oldEntity => new SyncEntity
+        {
+            Id = oldEntity.Id,
+            TypeName = oldEntity.TypeName,
+            SchemaVersion = oldEntity.SchemaVersion,
+            PayloadUtf8 = System.Text.Encoding.UTF8.GetBytes(oldEntity.Payload ?? "{}"),
+            UpdatedAt = oldEntity.UpdatedAt,
+            IsDeleted = oldEntity.IsDeleted
+        }).ToList();
+
+        return new ChangeBatch
+        {
+            Id = oldBatch.Id,
+            Timestamp = oldBatch.Timestamp,
+            Changes = newChanges
+        };
+    }
+
+    // ===== Old format for migration =====
+
+    /// <summary>
+    /// Старый формат сущности для совместимости при загрузке.
+    /// </summary>
+    private sealed class OldSyncEntity
+    {
+        public Guid Id { get; set; }
+        public string TypeName { get; set; } = string.Empty;
+        public int SchemaVersion { get; set; } = 1;
+        public string Payload { get; set; } = "{}"; // ← Было строкой
+        public DateTime UpdatedAt { get; set; }
+        public bool IsDeleted { get; set; }
+    }
+
+    /// <summary>
+    /// Старый формат батча для совместимости при загрузке.
+    /// </summary>
+    private sealed class OldChangeBatchFormat
+    {
+        public Guid Id { get; set; } = Guid.NewGuid();
+        public DateTime Timestamp { get; set; } = DateTime.UtcNow;
+        public List<OldSyncEntity> Changes { get; set; } = new();
     }
 }

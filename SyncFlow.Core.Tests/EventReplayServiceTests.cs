@@ -1,3 +1,4 @@
+using System.Text;
 using SyncFlow.Core.Models;
 using SyncFlow.Core.Sync;
 using Xunit;
@@ -32,7 +33,7 @@ public class EventReplayServiceTests
         var asOfT1 = svc.Rebuild(id, events, t1);
         Assert.NotNull(asOfT1);
         Assert.False(asOfT1!.IsDeleted);
-        Assert.Contains("v1", asOfT1.Payload);
+        Assert.Contains("v1", Encoding.UTF8.GetString(asOfT1!.PayloadUtf8));
 
         var latest = svc.Rebuild(id, events);
         Assert.NotNull(latest);

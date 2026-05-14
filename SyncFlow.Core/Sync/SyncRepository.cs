@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
@@ -111,7 +112,7 @@ public sealed class SyncRepository<T> : ISyncRepository<T> where T : class
                 SchemaVersion = versionForLog,
                 UpdatedAt = DateTime.UtcNow,
                 IsDeleted = true,
-                Payload = "{}"
+                PayloadUtf8 = Array.Empty<byte>()
             };
 
         syncEntity = syncEntity with { IsDeleted = true, UpdatedAt = DateTime.UtcNow };
@@ -154,15 +155,14 @@ public sealed class SyncRepository<T> : ISyncRepository<T> where T : class
                 targetVersion = Math.Max(targetVersion, latest.Value);
         }
 
-        var incomingPayload = incoming.Payload;
+        var payloadUtf8 = incoming.PayloadUtf8;
 
-        // JsonNode.Parse — только если реально нужна миграция
         if (incoming.SchemaVersion < targetVersion && _serviceProvider != null)
         {
             var migrationManager = _serviceProvider.GetService(typeof(SchemaMigrationManager)) as SchemaMigrationManager;
             if (migrationManager is not null)
             {
-                var jsonObj = JsonNode.Parse(incomingPayload) as JsonObject ?? new JsonObject();
+                var jsonObj = JsonNode.Parse(payloadUtf8) as JsonObject ?? new JsonObject();
                 var migratedObj = UpgradeWithTypeKeyFallback(
                     migrationManager,
                     incoming.TypeName,
@@ -171,26 +171,23 @@ public sealed class SyncRepository<T> : ISyncRepository<T> where T : class
                     targetVersion,
                     jsonObj);
 
-                incomingPayload = migratedObj.ToJsonString();
+                payloadUtf8 = JsonSerializer.SerializeToUtf8Bytes(migratedObj);
             }
         }
 
-        incoming = incoming with { Payload = incomingPayload, SchemaVersion = targetVersion };
+        incoming = incoming with { PayloadUtf8 = payloadUtf8, SchemaVersion = targetVersion };
 
-        // Insert path: без JsonNode, напрямую в модель
         if (existingModel is null)
         {
             if (incoming.IsDeleted)
                 return;
 
-            var modelToWrite = JsonSerializer.Deserialize<T>(incomingPayload)!;
+            var modelToWrite = JsonSerializer.Deserialize<T>(payloadUtf8)!;
             SetIdIfNeeded(modelToWrite, incoming.Id);
-
             await _adapter.UpsertAsync(modelToWrite, exists: false, ct);
             return;
         }
 
-        // Conflict resolution работает уже на SyncEntity
         var localEntity = ToSyncEntity(existingModel, incoming.UpdatedAt);
 
         var winner = _conflictResolver?.Resolve(localEntity, incoming)
@@ -202,10 +199,8 @@ public sealed class SyncRepository<T> : ISyncRepository<T> where T : class
             return;
         }
 
-        // Финальная запись — одна десериализация из string
-        var updatedModel = JsonSerializer.Deserialize<T>(winner.Payload)!;
+        var updatedModel = JsonSerializer.Deserialize<T>(winner.PayloadUtf8)!;
         SetIdIfNeeded(updatedModel, winner.Id);
-
         await _adapter.UpsertAsync(updatedModel, exists: true, ct);
     }
 
@@ -219,15 +214,12 @@ public sealed class SyncRepository<T> : ISyncRepository<T> where T : class
         var typeName = GetPreferredTypeName();
         var schemaVersion = _schemaManager?.GetLatestVersion(typeName) ?? 1;
 
-        // === КЛЮЧЕВОЕ УЛУЧШЕНИЕ: один раз сериализуем в строку ===
-        var payload = JsonSerializer.Serialize(model);
-
         return new SyncEntity
         {
             Id = id,
             TypeName = typeName,
             SchemaVersion = schemaVersion,
-            Payload = payload,
+            PayloadUtf8 = JsonSerializer.SerializeToUtf8Bytes(model),
             UpdatedAt = updatedAtUtc,
             IsDeleted = false
         };
@@ -348,13 +340,12 @@ public sealed class SyncRepository<T> : ISyncRepository<T> where T : class
                 .OrderBy(c => c.UpdatedAt)
                 .ThenBy(c => c.Id)
                 .Select(c =>
-                    $"{c.Id}|{c.TypeName}|{c.SchemaVersion}|{c.UpdatedAt.ToUniversalTime().Ticks}|{c.IsDeleted}|{c.Payload}"));
+                    $"{c.Id}|{c.TypeName}|{c.SchemaVersion}|{c.UpdatedAt.ToUniversalTime().Ticks}|{c.IsDeleted}|{Convert.ToHexString(c.PayloadUtf8)}"));
 
         var aggregate = $"{timestamp.ToUniversalTime().Ticks}\n{canonical}";
-        var hash = System.Security.Cryptography.SHA256.HashData(
-            System.Text.Encoding.UTF8.GetBytes(aggregate));
+        var hash = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(aggregate));
         var bytes = new byte[16];
-        System.Array.Copy(hash, bytes, 16);
+        Array.Copy(hash, bytes, 16);
         return new Guid(bytes);
     }
 
