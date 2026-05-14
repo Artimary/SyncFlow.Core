@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
-using System.Threading.Channels;
 using System.Threading.Tasks;
 using SyncFlow.Core.Abstractions;
 using SyncFlow.Core.Models;
@@ -23,13 +22,6 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
     private readonly ConcurrentDictionary<Guid, bool> _appliedBatchIds = new();
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<Guid, bool>> _deliveredByPeer = new(StringComparer.Ordinal);
 
-    // batching writer for delivered markers
-    private readonly Channel<(string PeerKey, Guid BatchId)> _deliveredQueue =
-        Channel.CreateUnbounded<(string, Guid)>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
-
-    private readonly CancellationTokenSource _cts = new();
-    private readonly Task _deliveredWriterTask;
-
     public FileChangeLogStore(string filePath)
     {
         _filePath = filePath;
@@ -40,8 +32,6 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
         LoadBatches();
         LoadCursors();
         LoadDelivered();
-
-        _deliveredWriterTask = Task.Run(() => ProcessDeliveredQueueAsync(_cts.Token));
     }
 
     public async Task SaveBatchAsync(ChangeBatch batch, CancellationToken ct = default)
@@ -51,10 +41,13 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
         await _gate.WaitAsync(ct);
         try
         {
-            await AppendBatchAsync(batch, ct);
+            // Prevent duplicate append of the same batch id
+            if (_appliedBatchIds.ContainsKey(batch.Id))
+                return;
 
+            await AppendBatchAsync(batch, ct);
             _batches.Add(batch);
-            _appliedBatchIds.TryAdd(batch.Id, true);
+            _appliedBatchIds[batch.Id] = true;
         }
         finally
         {
@@ -72,7 +65,9 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
             _deliveredByPeer.TryGetValue(peerKey, out var deliveredSet);
 
             return _batches
-                .Where(b => b.Timestamp > since && !(deliveredSet?.ContainsKey(b.Id) ?? false))
+                .Where(b => b.Timestamp >= since && !(deliveredSet?.ContainsKey(b.Id) ?? false))
+                .OrderBy(b => b.Timestamp)
+                .ThenBy(b => b.Id)
                 .ToList();
         }
         finally
@@ -104,37 +99,26 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
     }
 
     public Task<bool> HasAppliedAsync(Guid batchId, CancellationToken ct = default)
-    {
-        // in-memory state must be authoritative for already delivered/applied batches
-        return Task.FromResult(_appliedBatchIds.ContainsKey(batchId));
-    }
-
+        => Task.FromResult(_appliedBatchIds.ContainsKey(batchId));
 
     public async Task MarkDeliveredAsync(string remoteAgentId, Guid batchId, CancellationToken ct = default)
     {
         var peerKey = NormalizeKey(remoteAgentId);
 
-        // update in-memory state immediately
-        _appliedBatchIds[batchId] = true;
-        var deliveredForPeer = _deliveredByPeer.GetOrAdd(peerKey, _ => new ConcurrentDictionary<Guid, bool>());
-        deliveredForPeer[batchId] = true;
-
-        // persist reliably: enqueue for batched flush, fallback to sync flush if enqueue fails
+        await _gate.WaitAsync(ct);
         try
         {
-            await _deliveredQueue.Writer.WriteAsync((peerKey, batchId), ct);
+            // Durable immediately: no delayed queue, no loss on crash before flush
+            _appliedBatchIds[batchId] = true;
+
+            var deliveredForPeer = _deliveredByPeer.GetOrAdd(peerKey, _ => new ConcurrentDictionary<Guid, bool>());
+            deliveredForPeer[batchId] = true;
+
+            await SaveDeliveredToFileAsync(ct);
         }
-        catch
+        finally
         {
-            await _gate.WaitAsync(CancellationToken.None);
-            try
-            {
-                await SaveDeliveredToFileAsync(CancellationToken.None);
-            }
-            finally
-            {
-                _gate.Release();
-            }
+            _gate.Release();
         }
     }
 
@@ -160,7 +144,7 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
             foreach (var batch in legacyBatches)
             {
                 _batches.Add(batch);
-                _appliedBatchIds.TryAdd(batch.Id, true);
+                _appliedBatchIds[batch.Id] = true;
             }
 
             if (legacyBatches.Count == 0)
@@ -185,7 +169,7 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
                 continue;
 
             _batches.Add(batch);
-            _appliedBatchIds.TryAdd(batch.Id, true);
+            _appliedBatchIds[batch.Id] = true;
         }
     }
 
@@ -226,7 +210,7 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
             foreach (var batchId in batchIds)
             {
                 set[batchId] = true;
-                _appliedBatchIds[batchId] = true; // restore HasAppliedAsync state
+                _appliedBatchIds[batchId] = true;
             }
         }
     }
@@ -269,90 +253,8 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
     private static string NormalizeKey(string remoteAgentId)
         => string.IsNullOrWhiteSpace(remoteAgentId) ? string.Empty : remoteAgentId.Trim();
 
-    private async Task ProcessDeliveredQueueAsync(CancellationToken ct)
-    {
-        var reader = _deliveredQueue.Reader;
-        var flushInterval = TimeSpan.FromSeconds(5);
-        var maxBatch = 100;
-
-        try
-        {
-            while (await reader.WaitToReadAsync(ct))
-            {
-                var batch = new List<(string PeerKey, Guid BatchId)>();
-
-                while (batch.Count < maxBatch && reader.TryRead(out var item))
-                    batch.Add(item);
-
-                if (batch.Count == 0)
-                    continue;
-
-                var deadline = DateTime.UtcNow + flushInterval;
-
-                while (batch.Count < maxBatch && DateTime.UtcNow < deadline)
-                {
-                    var waitTask = reader.WaitToReadAsync(ct).AsTask();
-                    var delayTask = Task.Delay(deadline - DateTime.UtcNow, ct);
-                    if (await Task.WhenAny(waitTask, delayTask) != waitTask)
-                        break;
-
-                    if (!await waitTask)
-                        break;
-
-                    while (batch.Count < maxBatch && reader.TryRead(out var next))
-                        batch.Add(next);
-                }
-
-                await FlushDeliveredBatchAsync(batch);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // shutdown path
-        }
-        finally
-        {
-            var remaining = new List<(string PeerKey, Guid BatchId)>();
-            while (reader.TryRead(out var item))
-                remaining.Add(item);
-
-            if (remaining.Count > 0)
-                await FlushDeliveredBatchAsync(remaining);
-        }
-    }
-
-    private async Task FlushDeliveredBatchAsync(List<(string PeerKey, Guid BatchId)> batch)
-    {
-        await _gate.WaitAsync(CancellationToken.None);
-        try
-        {
-            foreach (var (peerKey, batchId) in batch)
-            {
-                var deliveredForPeer = _deliveredByPeer.GetOrAdd(peerKey, _ => new ConcurrentDictionary<Guid, bool>());
-                deliveredForPeer[batchId] = true;
-                _appliedBatchIds[batchId] = true;
-            }
-
-            await SaveDeliveredToFileAsync(CancellationToken.None);
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
-
     public async ValueTask DisposeAsync()
     {
-        try
-        {
-            _deliveredQueue.Writer.TryComplete();
-            _cts.Cancel();
-            await _deliveredWriterTask.ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-
         await _gate.WaitAsync(CancellationToken.None);
         try
         {
@@ -364,7 +266,6 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
             _gate.Release();
         }
 
-        _cts.Dispose();
         _gate.Dispose();
     }
 }

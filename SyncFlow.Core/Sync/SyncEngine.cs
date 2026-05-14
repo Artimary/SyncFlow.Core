@@ -283,42 +283,58 @@ public sealed class SyncEngine
             changeBatch.Changes.Count);
 
         var applied = 0;
-        var errors = new List<string>();
         var duplicateKeyCount = 0;
+        var errors = new List<string>();
         var missingRepoCount = 0;
         var missingMethodCount = 0;
 
+        var handlerCache = new Dictionary<string, (object Repo, MethodInfo ApplyMethod)>(StringComparer.Ordinal);
+
         foreach (var entity in changeBatch.Changes)
         {
+            if (string.IsNullOrWhiteSpace(entity.TypeName))
+            {
+                var message = $"Missing TypeName for {entity.Id}";
+                _logger.LogWarning("ApplyBatchAsync: {Message}", message);
+                errors.Add(message);
+                continue;
+            }
+
             try
             {
-                var modelType = FindTypeInLoadedAssemblies(entity.TypeName) ?? typeof(object);
-                var repo = _serviceProvider.GetService(
-                    typeof(ISyncRepository<>).MakeGenericType(modelType));
-
-                if (repo is null)
+                if (!handlerCache.TryGetValue(entity.TypeName, out var handler))
                 {
-                    missingRepoCount++;
-                    var message = $"No repository found for type {entity.TypeName}";
-                    _logger.LogWarning("ApplyBatchAsync: {Message}", message);
-                    errors.Add(message);
-                    continue;
+                    var modelType = FindTypeInLoadedAssemblies(entity.TypeName) ?? typeof(object);
+                    var repo = _serviceProvider.GetService(
+                        typeof(ISyncRepository<>).MakeGenericType(modelType));
+
+                    if (repo is null)
+                    {
+                        missingRepoCount++;
+                        var message = $"No repository found for type {entity.TypeName}";
+                        _logger.LogWarning("ApplyBatchAsync: {Message}", message);
+                        errors.Add(message);
+                        continue;
+                    }
+
+                    var applyMethod = repo.GetType().GetMethod(
+                        "ApplyIncomingAsync",
+                        BindingFlags.Public | BindingFlags.Instance);
+
+                    if (applyMethod is null)
+                    {
+                        missingMethodCount++;
+                        var message = $"ApplyIncomingAsync not found on repository for {entity.TypeName}";
+                        _logger.LogWarning("ApplyBatchAsync: {Message}", message);
+                        errors.Add(message);
+                        continue;
+                    }
+
+                    handler = (repo, applyMethod);
+                    handlerCache[entity.TypeName] = handler;
                 }
 
-                var applyMethod = repo.GetType().GetMethod(
-                    "ApplyIncomingAsync",
-                    BindingFlags.Public | BindingFlags.Instance);
-
-                if (applyMethod is null)
-                {
-                    missingMethodCount++;
-                    var message = $"ApplyIncomingAsync not found on repository for {entity.TypeName}";
-                    _logger.LogWarning("ApplyBatchAsync: {Message}", message);
-                    errors.Add(message);
-                    continue;
-                }
-
-                var task = (Task?)applyMethod.Invoke(repo, new object[] { entity, ct });
+                var task = (Task?)handler.ApplyMethod.Invoke(handler.Repo, new object[] { entity, ct });
                 if (task is not null)
                     await task;
 
@@ -331,16 +347,18 @@ public sealed class SyncEngine
             catch (TargetInvocationException tie) when (IsDuplicateKeyException(tie.InnerException))
             {
                 duplicateKeyCount++;
-                var message = $"Duplicate key while applying {entity.TypeName}:{entity.Id}";
-                _logger.LogWarning(tie.InnerException, "ApplyBatchAsync: {Message}", message);
-                errors.Add(message);
+                _logger.LogInformation(
+                    "ApplyBatchAsync: duplicate key ignored for {TypeName}:{Id}",
+                    entity.TypeName,
+                    entity.Id);
             }
             catch (Exception ex) when (IsDuplicateKeyException(ex))
             {
                 duplicateKeyCount++;
-                var message = $"Duplicate key while applying {entity.TypeName}:{entity.Id}";
-                _logger.LogWarning(ex, "ApplyBatchAsync: {Message}", message);
-                errors.Add(message);
+                _logger.LogInformation(
+                    "ApplyBatchAsync: duplicate key ignored for {TypeName}:{Id}",
+                    entity.TypeName,
+                    entity.Id);
             }
             catch (Exception ex)
             {
@@ -350,41 +368,43 @@ public sealed class SyncEngine
             }
         }
 
+        var successful = applied + duplicateKeyCount;
+
         _logger.LogInformation(
-            "ApplyBatchAsync: BatchId={BatchId} completed. Applied={Applied}/{Total}, Errors={ErrorCount}, DuplicateKeys={DuplicateKeys}, MissingRepo={MissingRepo}, MissingMethod={MissingMethod}",
+            "ApplyBatchAsync: BatchId={BatchId} completed. Applied={Applied}/{Total}, DuplicateKeysIgnored={DuplicateKeysIgnored}, Errors={ErrorCount}, MissingRepo={MissingRepo}, MissingMethod={MissingMethod}",
             changeBatch.Id,
-            applied,
+            successful,
             changeBatch.Changes.Count,
-            errors.Count,
             duplicateKeyCount,
+            errors.Count,
             missingRepoCount,
             missingMethodCount);
 
-        if (applied == 0)
+        if (successful == 0)
         {
             _logger.LogWarning(
-                "ApplyBatchAsync: BatchId={BatchId} had 0 applied changes. Reasons: {Reasons}",
+                "ApplyBatchAsync: BatchId={BatchId} had 0 successful changes. Reasons: {Reasons}",
                 changeBatch.Id,
                 string.Join(" | ", errors.Take(10)));
 
             return 0;
         }
 
-        if (applied < changeBatch.Changes.Count || errors.Count > 0)
+        if (successful < changeBatch.Changes.Count || errors.Count > 0)
         {
             _logger.LogWarning(
                 "ApplyBatchAsync: BatchId={BatchId} partially applied. Not marking delivered or saving batch. Reasons: {Reasons}",
                 changeBatch.Id,
                 string.Join(" | ", errors.Take(10)));
 
-            return applied;
+            return successful;
         }
 
         _logger.LogInformation("ApplyBatchAsync: saving batch {BatchId} and marking as delivered", changeBatch.Id);
         await _log.SaveBatchAsync(changeBatch, ct);
         await _log.MarkDeliveredAsync(_agentId, changeBatch.Id, ct);
 
-        return applied;
+        return successful;
     }
 
     private static DateTime ResolveBatchTimestamp(ChangeBatch batch)

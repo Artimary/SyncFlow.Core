@@ -34,19 +34,41 @@ public sealed class SyncRepositoryTests
 
         public Task AddAsync(T entity)
         {
-            _items[GetId(entity)] = entity;
+            var id = GetId(entity);
+            _items[id] = entity;
             return Task.CompletedTask;
         }
 
         public Task UpdateAsync(T entity)
         {
-            _items[GetId(entity)] = entity;
+            var id = GetId(entity);
+            _items[id] = entity;
             return Task.CompletedTask;
         }
 
         public Task DeleteAsync(Guid id)
         {
             _items.Remove(id);
+            return Task.CompletedTask;
+        }
+
+        /// <summary>
+        /// Upsert: insert если не существует, update если существует.
+        /// </summary>
+        public Task UpsertAsync(T entity, bool exists, CancellationToken ct = default)
+        {
+            var id = GetId(entity);
+            _items[id] = entity;
+            return Task.CompletedTask;
+        }
+
+        /// <summary>
+        /// Удалить сущность, зная её существование заранее.
+        /// </summary>
+        public Task DeleteAsync(Guid id, bool exists, CancellationToken ct = default)
+        {
+            if (exists)
+                _items.Remove(id);
             return Task.CompletedTask;
         }
 
@@ -59,11 +81,11 @@ public sealed class SyncRepositoryTests
 
         private static Guid GetId(T entity)
         {
-            var prop = typeof(T).GetProperty(nameof(NoteItem.Id));
+            var prop = typeof(T).GetProperty("Id");
             if (prop?.PropertyType != typeof(Guid))
-                throw new InvalidOperationException("Entity must have Guid Id property.");
+                throw new InvalidOperationException($"{typeof(T).Name} must have a Guid Id property.");
 
-            return (Guid)(prop.GetValue(entity) ?? Guid.Empty);
+            return (Guid)(prop.GetValue(entity) ?? throw new InvalidOperationException("Id is null."));
         }
     }
 

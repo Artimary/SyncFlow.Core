@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -17,6 +18,8 @@ public sealed class EfGenericAdapter<T> : IEntityAdapter<T> where T : class
     {
         _db = db;
     }
+
+    // ============ Read operations ============
 
     public Task<T?> GetByIdAsync(Guid id) => GetByIdAsync(id, default);
 
@@ -64,19 +67,70 @@ public sealed class EfGenericAdapter<T> : IEntityAdapter<T> where T : class
         return 0L;
     }
 
+    // ============ Write operations (single entity) ============
+
+    /// <summary>
+    /// Добавить новую сущность (без проверки существования).
+    /// Вызывает SaveChanges сразу.
+    /// </summary>
     public Task AddAsync(T entity) => AddAsync(entity, default);
 
     public async Task AddAsync(T entity, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(entity);
+
         _db.Set<T>().Add(entity);
         await _db.SaveChangesAsync(ct);
     }
 
+    /// <summary>
+    /// Обновить существующую сущность (без проверки существования).
+    /// Вызывает SaveChanges сразу.
+    /// </summary>
     public Task UpdateAsync(T entity) => UpdateAsync(entity, default);
 
     public async Task UpdateAsync(T entity, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(entity);
+
+        _db.Set<T>().Update(entity);
+        await _db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Upsert: insert если не существует, update если существует.
+    /// Знаем состояние заранее — не требует FindAsync.
+    /// Вызывает SaveChanges сразу.
+    /// </summary>
+    public async Task UpsertAsync(T entity, bool exists, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+
+        var set = _db.Set<T>();
+
+        if (exists)
+        {
+            set.Update(entity);
+        }
+        else
+        {
+            set.Add(entity);
+        }
+
+        await _db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Удалить сущность без проверки существования.
+    /// Вызывает SaveChanges сразу.
+    /// </summary>
+    public async Task DeleteAsync(Guid id, CancellationToken ct = default)
+    {
+        var set = _db.Set<T>();
+
+        // Создаём stub-сущность с ID для удаления (без доп. запроса)
+        var entity = Activator.CreateInstance<T>()
+            ?? throw new InvalidOperationException($"Cannot create instance of {typeof(T).Name}.");
 
         var idProp = typeof(T).GetProperty("Id")
             ?? throw new InvalidOperationException($"{typeof(T).Name} must have an Id property.");
@@ -84,60 +138,55 @@ public sealed class EfGenericAdapter<T> : IEntityAdapter<T> where T : class
         if (idProp.PropertyType != typeof(Guid))
             throw new InvalidOperationException($"{typeof(T).Name}.Id must be Guid.");
 
-        var id = (Guid)(idProp.GetValue(entity) ?? Guid.Empty);
-        if (id == Guid.Empty)
-            throw new InvalidOperationException($"{typeof(T).Name}.Id cannot be empty.");
+        idProp.SetValue(entity, id);
 
-        var set = _db.Set<T>();
+        set.Attach(entity);
+        set.Remove(entity);
 
-        // Try to find a tracked entity first (will use primary key)
-        var tracked = await set.FindAsync(new object?[] { id }, ct);
-
-        if (tracked is null)
+        try
         {
-            // No tracked entity — attempt upsert (insert). Handle rare race where another transaction inserted concurrently.
-            try
-            {
-                set.Add(entity);
-                await _db.SaveChangesAsync(ct);
-                return;
-            }
-            catch (DbUpdateException)
-            {
-                // Race: another writer inserted the row after our FindAsync.
-                // Recover by reloading and applying update values instead of failing.
-                var reloaded = await set.FindAsync(new object?[] { id }, ct);
-                if (reloaded is null)
-                {
-                    // If still missing, rethrow to surface unexpected DB error.
-                    throw;
-                }
-
-                // Merge values into the tracked entity and save.
-                _db.Entry(reloaded).CurrentValues.SetValues(entity);
-                await _db.SaveChangesAsync(ct);
-                return;
-            }
+            await _db.SaveChangesAsync(ct);
         }
-
-        // If we have a tracked instance, copy values into it to preserve tracking and relations.
-        if (!ReferenceEquals(tracked, entity))
-            _db.Entry(tracked).CurrentValues.SetValues(entity);
-
-        await _db.SaveChangesAsync(ct);
+        catch (DbUpdateConcurrencyException)
+        {
+            // Сущность уже была удалена — это OK
+        }
     }
 
-    public Task DeleteAsync(Guid id) => DeleteAsync(id, default);
-
-    public async Task DeleteAsync(Guid id, CancellationToken ct = default)
+    /// <summary>
+    /// Удалить сущность по ID (перегрузка без CancellationToken).
+    /// Вызывает SaveChanges сразу.
+    /// </summary>
+    public Task DeleteAsync(Guid id)
     {
-        var set = _db.Set<T>();
-        var entity = await set.FindAsync(new object?[] { id }, ct);
+        return DeleteAsync(id, CancellationToken.None);
+    }
 
-        if (entity is null)
+    /// <summary>
+    /// Удалить сущность, зная её существование заранее.
+    /// Вызывает SaveChanges сразу.
+    /// </summary>
+    public async Task DeleteAsync(Guid id, bool exists, CancellationToken ct = default)
+    {
+        if (!exists)
             return;
 
+        var set = _db.Set<T>();
+
+        var entity = Activator.CreateInstance<T>()
+            ?? throw new InvalidOperationException($"Cannot create instance of {typeof(T).Name}.");
+
+        var idProp = typeof(T).GetProperty("Id")
+            ?? throw new InvalidOperationException($"{typeof(T).Name} must have an Id property.");
+
+        if (idProp.PropertyType != typeof(Guid))
+            throw new InvalidOperationException($"{typeof(T).Name}.Id must be Guid.");
+
+        idProp.SetValue(entity, id);
+
+        set.Attach(entity);
         set.Remove(entity);
+
         await _db.SaveChangesAsync(ct);
     }
 }

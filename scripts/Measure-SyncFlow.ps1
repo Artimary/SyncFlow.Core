@@ -340,71 +340,103 @@ function Get-DockerStats {
 # }
 $bulkLoadCore = {
     param(
-        [Parameter(Mandatory)] [string]$BaseUrl,
-        [Parameter(Mandatory)] [ValidateSet('Resident')] [string]$Entity,
-        [Parameter(Mandatory)] [ValidateSet('baseline','sync')] [string]$Mode,
-        [Parameter(Mandatory)] [int]$Count,
-        [Parameter(Mandatory)] [int]$BatchSize,
-        [Parameter(Mandatory)] [int]$TimeoutSec,
-        [Parameter(Mandatory)] [string]$RunId
+        [string]$BaseUrl,
+        [string]$Entity,
+        [int]$Count,
+        [int]$BatchSize,
+        [string]$RunId
     )
 
-    $body = @{
-        count = $Count
-        batchSize = $BatchSize
-        fullNamePrefix = "Resident-$RunId"
-        addressPrefix = "Address-$RunId"
-    } | ConvertTo-Json -Depth 4
+    $batchCount = [Math]::Ceiling($Count / $BatchSize)
+    $created = 0
+    $lastId = $null
 
-    $response = Invoke-RestMethod -Method Post `
-        -Uri "$BaseUrl/api/debug/residents/bulk" `
-        -ContentType 'application/json' `
-        -TimeoutSec $TimeoutSec `
-        -Body $body
+    for ($batch = 0; $batch -lt $batchCount; $batch++) {
+        $currentSize = [Math]::Min($BatchSize, $Count - ($batch * $BatchSize))
+        
+        $body = @{
+            entity = $Entity
+            count = $currentSize
+            batchSize = $currentSize
+            fullNamePrefix = "$Entity-Batch$batch-$RunId"
+            addressPrefix = "Region-$(Get-Random -Minimum 1 -Maximum 100)-$batch"
+        }
 
-    [pscustomobject]@{
-        MarkerId   = [string]$response.lastId
-        Created    = [int]$response.inserted
-        BatchCount = [int]$response.batches
-        ElapsedMs  = [int64]$response.elapsedMs
+        try {
+            $entityPath = switch ($Entity) {
+                'Resident' { 'residents' }
+                'Note'     { 'notes' }
+                default    { throw "Unknown entity: $Entity" }
+            }
+
+            $resp = Invoke-RestMethod `
+                -Method Post `
+                -Uri "$BaseUrl/api/debug/$entityPath/bulk" `
+                -ContentType 'application/json' `
+                -TimeoutSec 60 `
+                -Body ($body | ConvertTo-Json -Depth 4)
+
+            $created += $resp.inserted
+            $lastId = $resp.lastId
+            
+            Write-Host "  Batch $($batch+1)/${batchCount}: $($resp.inserted) records inserted (LastId: $lastId)"
+        }
+        catch {
+            Write-Warning "Batch $($batch+1) failed: $($_.Exception.Message)"
+            throw
+        }
+    }
+
+    return [pscustomobject]@{
+        LastId = $lastId
+        Created = $created
+        BatchCount = $batchCount
     }
 }
 
 function Invoke-BulkLoad {
     param(
-        [Parameter(Mandatory)] [string]$BaseUrl,
-        [Parameter(Mandatory)] [ValidateSet('Resident','Note')] [string]$Entity,
-        [Parameter(Mandatory)] [ValidateSet('baseline','sync')] [string]$Mode = 'sync',
-        [Parameter(Mandatory)] [int]$Count,
-        [Parameter(Mandatory)] [int]$BatchSize,
-        [Parameter(Mandatory)] [int]$TimeoutSec,
-        [Parameter(Mandatory)] [string]$RunId
+        [Parameter(Mandatory)][string]$BaseUrl,
+        [Parameter(Mandatory)][string]$Entity,
+        [int]$Count = 10000,
+        [int]$BatchSize = 1000,
+        [string]$RunId = "test"
     )
 
-    if ($Entity -ne 'Resident') {
-        throw "Entity=$Entity is not supported by the current benchmark API."
-    }
-
+    Write-Host "Starting bulk load: $Entity x $Count (BatchSize: $BatchSize)"
+    
     $body = @{
+        entity = $Entity
         count = $Count
         batchSize = $BatchSize
-        fullNamePrefix = "Resident-$RunId"
-        addressPrefix = "Address-$RunId"
-    } | ConvertTo-Json -Depth 4
-
-    $response = Invoke-RestMethod `
-        -Method Post `
-        -Uri "$BaseUrl/api/debug/residents/bulk" `
-        -ContentType 'application/json' `
-        -TimeoutSec $TimeoutSec `
-        -Body $body
-
-    return [pscustomobject]@{
-        MarkerId   = [string]$response.lastId
-        Created    = [int]$response.inserted
-        BatchCount = [int]$response.batches
-        ElapsedMs  = [int64]$response.elapsedMs
+        fullNamePrefix = "$Entity-Load-$RunId"
+        addressPrefix = "Sync-Test-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
     }
+
+    Write-Host "POST $BaseUrl/api/debug/$([System.Char]::ToLowerInvariant($Entity[0]))$($Entity.Substring(1))/bulk"
+
+    $entityPath = switch ($Entity) {
+        'Resident' { 'residents' }
+        'Note'     { 'notes' }
+        default    { throw "Unknown entity: $Entity" }
+    }
+
+    $result = Invoke-RestMethod `
+        -Method Post `
+        -Uri "$BaseUrl/api/debug/$entityPath/bulk" `
+        -ContentType 'application/json' `
+        -TimeoutSec 120 `
+        -Body ($body | ConvertTo-Json -Depth 4)
+
+    Write-Host "Bulk load completed:"
+    Write-Host "  Requested: $($result.requested)"
+    Write-Host "  Inserted: $($result.inserted)"
+    Write-Host "  Batches: $($result.batches)"
+    Write-Host "  FirstId: $($result.firstId)"
+    Write-Host "  LastId: $($result.lastId)"
+    Write-Host "  ElapsedMs: $($result.elapsedMs)"
+
+    return $result
 }
 
 function Start-BulkLoadJob {
@@ -462,10 +494,12 @@ try {
     }
 
     Write-Host "Warm-up: $warmupCount records..."
-    $warmup = Invoke-BulkLoad -BaseUrl $agentPlan[0].HostUrl -Entity $Entity -Mode $Mode -Count $warmupCount -BatchSize ([Math]::Min($BatchSize, $warmupCount)) -TimeoutSec $TimeoutSec -RunId "$runId-warmup"
+    $warmup = Invoke-BulkLoad -BaseUrl $agentPlan[0].HostUrl -Entity $Entity -Count $warmupCount -BatchSize ([Math]::Min($BatchSize, $warmupCount)) -RunId "$runId-warmup"
 
-    if ([guid]::TryParse($warmup.MarkerId, [ref]([guid]::Empty))) {
-        $warmupMarker = [guid]$warmup.MarkerId
+    # ✅ ИСПРАВЛЕНИЕ: используем LastId вместо MarkerId
+    if ([guid]::TryParse($warmup.LastId, [ref]([guid]::Empty))) {
+        $warmupMarker = [guid]$warmup.LastId
+        Write-Host "Waiting for replication of warmup data (marker: $warmupMarker)..."
         while (-not (Test-EntityVisible -Agents $agentPlan -Entity $Entity -Id $warmupMarker)) {
             Start-Sleep -Seconds 1
         }
@@ -532,7 +566,13 @@ try {
     Add-Snapshot -TimestampUtc $startedAtUtc
 
     Write-Host "Main load: $Count records..."
-    $mainJob = Start-BulkLoadJob -BaseUrl $agentPlan[0].HostUrl -Entity $Entity -Mode $Mode -Count $Count -BatchSize $BatchSize -TimeoutSec $TimeoutSec -RunId $runId
+    $mainJob = Start-Job -ScriptBlock $bulkLoadCore -ArgumentList @(
+        $agentPlan[0].HostUrl,
+        $Entity,
+        $Count,
+        $BatchSize,
+        $runId
+    )
 
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     $deadline = (Get-Date).AddSeconds($TimeoutSec)
@@ -548,7 +588,8 @@ try {
             switch ($mainJob.State) {
                 'Completed' {
                     $mainResult = Receive-Job -Job $mainJob -ErrorAction Stop
-                    $markerId = [guid]$mainResult.MarkerId
+                    # ✅ ИСПРАВЛЕНИЕ: используем LastId
+                    $markerId = [guid]$mainResult.LastId
                     $loadCompleted = $true
                     Write-Host "Load completed: created=$($mainResult.Created), batches=$($mainResult.BatchCount), marker=$markerId"
                 }

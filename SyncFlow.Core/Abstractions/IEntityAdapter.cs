@@ -8,6 +8,8 @@ public interface IEntityAdapter<T>
     Task AddAsync(T entity);
     Task UpdateAsync(T entity);
     Task DeleteAsync(Guid id);
+    Task UpsertAsync(T entity, bool exists, CancellationToken ct = default);
+    Task DeleteAsync(Guid id, bool exists, CancellationToken ct = default);
 
     Task<long> GetLastVersionAsync(Guid id);
 }

@@ -161,79 +161,80 @@ await InitializeDatabaseAsync(app, builder.Configuration);
 
 static async Task InitializeDatabaseAsync(WebApplication app, IConfiguration config)
 {
-    // Use a dedicated NpgsqlConnection to acquire advisory lock and run migrations using the same connection.
-    var connString = config.GetConnectionString("DefaultConnection");
-    if (string.IsNullOrWhiteSpace(connString))
+    var targetConnString = config.GetConnectionString("DefaultConnection");
+    if (string.IsNullOrWhiteSpace(targetConnString))
         throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
 
-    const long advisoryLockKey = 12345;
+    var targetBuilder = new NpgsqlConnectionStringBuilder(targetConnString);
+    var targetDbName = targetBuilder.Database;
+
+    if (string.IsNullOrWhiteSpace(targetDbName))
+        throw new InvalidOperationException("Target database name is empty.");
+
+    var adminBuilder = new NpgsqlConnectionStringBuilder(targetConnString)
+    {
+        Database = "postgres"
+    };
+
     const int maxAttempts = 10;
-    var attemptDelay = TimeSpan.FromSeconds(2);
+    var delay = TimeSpan.FromSeconds(2);
+    var resetDb = config.GetValue<bool>("SyncFlow:ResetDatabaseOnStartup");
 
     for (var attempt = 1; attempt <= maxAttempts; attempt++)
     {
-        NpgsqlConnection? npgConn = null;
         try
         {
-            npgConn = new NpgsqlConnection(connString);
-            await npgConn.OpenAsync();
+            await using var adminConn = new NpgsqlConnection(adminBuilder.ConnectionString);
+            await adminConn.OpenAsync();
 
-            // Acquire advisory lock on this connection and hold it while running migrations
-            await using (var lockCmd = new NpgsqlCommand($"SELECT pg_advisory_lock({advisoryLockKey});", npgConn))
+            if (resetDb)
             {
-                await lockCmd.ExecuteNonQueryAsync();
-            }
-
-            // Create DbContext that uses the same open connection so migrations run under the same session
-            var options = new DbContextOptionsBuilder<AppDbContext>()
-                .UseNpgsql(npgConn)
-                .Options;
-
-            using var context = new AppDbContext(options);
-
-            // Check for migration history and optionally reset
-            var hasMigrationHistory = await HasMigrationHistoryAsync(context);
-
-            var resetDb = config.GetValue<bool>("SyncFlow:ResetDatabaseOnStartup");
-            if (resetDb || !hasMigrationHistory)
-            {
-                Console.WriteLine("[InitDB] Resetting database (EnsureDeleted + Migrate).");
-                await context.Database.EnsureDeletedAsync();
-                await context.Database.MigrateAsync();
-            }
-            else
-            {
-                await context.Database.MigrateAsync();
-            }
-
-            // Release advisory lock explicitly (same connection)
-            try
-            {
-                await using (var unlockCmd = new NpgsqlCommand($"SELECT pg_advisory_unlock({advisoryLockKey});", npgConn))
+                // terminate active sessions before drop
+                await using (var terminateCmd = new NpgsqlCommand($@"
+                    SELECT pg_terminate_backend(pid)
+                    FROM pg_stat_activity
+                    WHERE datname = @db AND pid <> pg_backend_pid();", adminConn))
                 {
-                    await unlockCmd.ExecuteNonQueryAsync();
+                    terminateCmd.Parameters.AddWithValue("db", targetDbName);
+                    await terminateCmd.ExecuteNonQueryAsync();
+                }
+
+                await using (var dropCmd = new NpgsqlCommand($@"DROP DATABASE IF EXISTS ""{targetDbName}"";", adminConn))
+                {
+                    await dropCmd.ExecuteNonQueryAsync();
                 }
             }
-            catch (Exception ex)
+
+            // create DB if missing
+            await using (var existsCmd = new NpgsqlCommand(
+                "SELECT 1 FROM pg_database WHERE datname = @db;", adminConn))
             {
-                Console.WriteLine($"[InitDB] Warning: failed to release advisory lock: {ex.Message}");
+                existsCmd.Parameters.AddWithValue("db", targetDbName);
+                var exists = await existsCmd.ExecuteScalarAsync();
+
+                if (exists is null)
+                {
+                    await using var createCmd = new NpgsqlCommand($@"CREATE DATABASE ""{targetDbName}"";", adminConn);
+                    await createCmd.ExecuteNonQueryAsync();
+                }
             }
 
-            await npgConn.CloseAsync();
+            await using var appConn = new NpgsqlConnection(targetConnString);
+            await appConn.OpenAsync();
+
+            var options = new DbContextOptionsBuilder<AppDbContext>()
+                .UseNpgsql(appConn)
+                .Options;
+
+            await using var db = new AppDbContext(options);
+            await db.Database.MigrateAsync();
+
             return;
         }
         catch (Exception ex) when (attempt < maxAttempts)
         {
-            Console.WriteLine($"[InitDB] Attempt {attempt}/{maxAttempts} failed: {ex.Message}. Retrying in {attemptDelay.TotalSeconds}s...");
-            try { await Task.Delay(attemptDelay); } catch { }
-        }
-        finally
-        {
-            if (npgConn is not null)
-            {
-                try { await npgConn.CloseAsync(); } catch { }
-                npgConn.Dispose();
-            }
+            Console.WriteLine($"[InitDB] Attempt {attempt}/{maxAttempts} failed: {ex.Message}. Retrying in {delay.TotalSeconds}s...");
+            await Task.Delay(delay);
         }
     }
 
