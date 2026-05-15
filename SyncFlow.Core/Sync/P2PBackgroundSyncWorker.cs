@@ -37,7 +37,7 @@ public sealed class P2PBackgroundSyncWorker : BackgroundService
 
         var intervalSec = _configuration.GetValue<int?>("SyncFlow:BackgroundSyncIntervalSeconds") ?? 15;
         var maxRetries = _configuration.GetValue<int?>("SyncFlow:MaxRetries") ?? 3;
-        var interval = TimeSpan.FromSeconds(Math.Max(3, intervalSec)); // ✅ Min 3 sec
+        var interval = TimeSpan.FromSeconds(Math.Max(3, intervalSec));
 
         _logger.LogInformation("P2PBackgroundSyncWorker started. Interval: {Interval}s, MaxRetries: {MaxRetries}", 
             interval.TotalSeconds, maxRetries);
@@ -48,14 +48,14 @@ public sealed class P2PBackgroundSyncWorker : BackgroundService
         {
             try
             {
-                // ✅ Wait for timer tick (don't add extra delay)
                 await timer.WaitForNextTickAsync(stoppingToken);
 
                 var peers = _peerRegistry.GetActivePeers().ToList();
                 
+                // ✅ НОВОЕ: если нет peer'ов — спим без работы
                 if (peers.Count == 0)
                 {
-                    _logger.LogDebug("No active peers registered. Skipping sync cycle.");
+                    _logger.LogDebug("P2PBackgroundSyncWorker: No active peers. Skipping sync cycle.");
                     continue;
                 }
 
@@ -64,7 +64,6 @@ public sealed class P2PBackgroundSyncWorker : BackgroundService
                 using var scope = _scopeFactory.CreateScope();
                 var engine = scope.ServiceProvider.GetRequiredService<SyncEngine>();
                 
-                // ✅ Синхронизация со ВСЕМИ пирами параллельно
                 var syncTasks = peers.Select(peer => 
                     SyncPeerWithRetry(engine, peer, maxRetries, stoppingToken)
                 ).ToList();

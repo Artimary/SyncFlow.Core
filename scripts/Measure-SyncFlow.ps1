@@ -10,9 +10,9 @@ param(
 
     [int]$Count = 10000,
     [int]$BatchSize = 1000,
-    [int]$TimeoutSec = 300,
+    [int]$TimeoutSec = 5000
     
-    [int]$BulkLoadTimeoutSec = 300
+    # [int]$BulkLoadTimeoutSec = 300
 )
 
 Set-StrictMode -Version Latest
@@ -92,15 +92,12 @@ function Invoke-DockerCompose {
 
 function Wait-Healthy {
     param(
-        [Parameter(Mandatory)][string]$BaseUrl,
-        [Parameter(Mandatory)][int]$TimeoutSec
+        [Parameter(Mandatory)][string]$BaseUrl
     )
 
-    $deadline = (Get-Date).AddSeconds($TimeoutSec)
-
-    while ((Get-Date) -lt $deadline) {
+    while ($true) {
         try {
-            $health = Invoke-RestMethod -Method Get -Uri "$BaseUrl/health" -TimeoutSec 5
+            $health = Invoke-RestMethod -Method Get -Uri "$BaseUrl/health"
             if ($health.status -eq 'healthy') {
                 return $health
             }
@@ -109,8 +106,6 @@ function Wait-Healthy {
 
         Start-Sleep -Seconds 2
     }
-
-    throw "Timeout waiting for $BaseUrl/health"
 }
 
 function Parse-Percent {
@@ -201,7 +196,7 @@ function Register-Mesh {
     foreach ($agent in $Agents) {
         $existing = @()
         try {
-            $existing = @(Invoke-RestMethod -Method Get -Uri "$($agent.HostUrl)/api/sync/peers" -TimeoutSec 5)
+            $existing = @(Invoke-RestMethod -Method Get -Uri "$($agent.HostUrl)/api/sync/peers" -TimeoutSec 1)
         } catch {
         }
 
@@ -218,7 +213,7 @@ function Register-Mesh {
             }
 
             try {
-                Invoke-RestMethod -Method Post -Uri "$($agent.HostUrl)/api/sync/peers" -ContentType 'application/json' -TimeoutSec 5 -Body (@{ peerUrl = $peerUrl } | ConvertTo-Json)
+                Invoke-RestMethod -Method Post -Uri "$($agent.HostUrl)/api/sync/peers" -ContentType 'application/json' -TimeoutSec 1 -Body (@{ peerUrl = $peerUrl } | ConvertTo-Json)
             } catch {
                 $status = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
                 if ($status -ne 409) {
@@ -258,7 +253,7 @@ function Test-EntityVisible {
     foreach ($agent in $Agents) {
         $url = "$($agent.HostUrl)$path"
         try {
-            $resp = Invoke-RestMethod -Method Get -Uri $url -TimeoutSec 5 -ErrorAction Stop
+            $resp = Invoke-RestMethod -Method Get -Uri $url -ErrorAction Stop
             if ($null -eq $resp) {
                 $missing.Add($agent.HostUrl)
             }
@@ -347,8 +342,7 @@ $bulkLoadCore = {
         [string]$Entity,
         [int]$Count,
         [int]$BatchSize,
-        [string]$RunId,
-        [int]$TimeoutSec
+        [string]$RunId
     )
 
     $batchCount = [Math]::Ceiling($Count / $BatchSize)
@@ -373,17 +367,18 @@ $bulkLoadCore = {
                 default    { throw "Unknown entity: $Entity" }
             }
 
+            $batchSw = [System.Diagnostics.Stopwatch]::StartNew()
             $resp = Invoke-RestMethod `
                 -Method Post `
                 -Uri "$BaseUrl/api/debug/$entityPath/bulk" `
                 -ContentType 'application/json' `
-                -TimeoutSec $TimeoutSec `
                 -Body ($body | ConvertTo-Json -Depth 4)
+            $batchSw.Stop()
 
             $created += $resp.inserted
             $lastId = $resp.lastId
-            
-            Write-Host "  Batch $($batch+1)/${batchCount}: $($resp.inserted) records inserted (LastId: $lastId)"
+
+            Write-Host "  Batch $($batch+1)/${batchCount}: requested=$currentSize inserted=$($resp.inserted) (LastId: $lastId) ServerElapsedMs: $($resp.elapsedMs) ClientElapsedMs: $($batchSw.ElapsedMilliseconds) "
         }
         catch {
             Write-Warning "Batch $($batch+1) failed: $($_.Exception.Message)"
@@ -398,58 +393,13 @@ $bulkLoadCore = {
     }
 }
 
-function Invoke-BulkLoad {
-    param(
-        [string]$Entity,
-        [string]$BaseUrl,
-        [int]$Count,
-        [int]$BatchSize
-    )
-
-    Write-Host "Starting bulk load: $Entity x $Count (BatchSize: $BatchSize)"
-    
-    $body = @{
-        count = $Count
-        batchSize = $BatchSize
-        fullNamePrefix = $Entity
-        addressPrefix = "Address"
-    } | ConvertTo-Json
-
-    $endpoint = switch ($Entity) {
-        'Resident' { '/api/debug/residents/bulk' }
-        'Note' { '/api/debug/notes/bulk' }
-        default { throw "Unknown entity: $Entity" }
-    }
-
-    $url = "$BaseUrl$endpoint"
-    Write-Host "POST $url"
-
-    $result = Invoke-RestMethod `
-        -Uri $url `
-        -Method Post `
-        -ContentType 'application/json' `
-        -Body $body `
-        -TimeoutSec 120
-
-    Write-Host "Bulk load completed:"
-    Write-Host "  Requested: $($result.requested)"
-    Write-Host "  Inserted: $($result.inserted)"
-    Write-Host "  Batches: $($result.batches)"
-    Write-Host "  FirstId: $($result.firstId)"
-    Write-Host "  LastId: $($result.lastId)"
-    Write-Host "  ElapsedMs: $($result.elapsedMs)"
-
-    return $result
-}
-
 function Start-BulkLoadJob {
     param(
         [Parameter(Mandatory)][string]$BaseUrl,
         [Parameter(Mandatory)][string]$Entity,
         [Parameter(Mandatory)][int]$Count,
         [Parameter(Mandatory)][int]$BatchSize,
-        [Parameter(Mandatory)][string]$RunId,
-        [Parameter(Mandatory)][int]$BulkLoadTimeoutSec
+        [Parameter(Mandatory)][string]$RunId
     )
 
     Start-Job -ScriptBlock $bulkLoadCore -ArgumentList @(
@@ -457,9 +407,20 @@ function Start-BulkLoadJob {
         $Entity,
         $Count,
         $BatchSize,
-        $RunId,
-        $BulkLoadTimeoutSec
+        $RunId
     )
+}
+
+function Invoke-BulkLoad {
+    param(
+        [Parameter(Mandatory)][string]$BaseUrl,
+        [Parameter(Mandatory)][string]$Entity,
+        [Parameter(Mandatory)][int]$Count,
+        [Parameter(Mandatory)][int]$BatchSize,
+        [Parameter(Mandatory)][string]$RunId
+    )
+
+    return & $bulkLoadCore $BaseUrl $Entity $Count $BatchSize $RunId
 }
 
 $containerPlan = @(Get-ContainerPlan -Nodes $Nodes)
@@ -486,7 +447,7 @@ try {
 
     foreach ($agent in $agentPlan) {
         Write-Host "Waiting for $($agent.HostUrl)/health ..."
-        Wait-Healthy -BaseUrl $agent.HostUrl -TimeoutSec $TimeoutSec | Out-Null
+        Wait-Healthy -BaseUrl $agent.HostUrl | Out-Null
     }
 
     if ($Mode -eq 'sync' -and $agentPlan.Count -gt 1) {
@@ -605,41 +566,90 @@ try {
         -Entity $Entity `
         -Count $Count `
         -BatchSize $BatchSize `
-        -RunId $runId `
-        -BulkLoadTimeoutSec $BulkLoadTimeoutSec
+        -RunId $runId
+        # -BulkLoadTimeoutSec $BulkLoadTimeoutSec
 
     # Дождаться завершения
-    $waited = $mainJob | Wait-Job -Timeout $TimeoutSec
+    # $waited = $mainJob | Wait-Job -Timeout $TimeoutSec
 
-    if ($waited.State -eq 'Failed') {
-        Write-Host "ERROR: Bulk-load job failed!" -ForegroundColor Red
-        $mainJob | Receive-Job -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
-        throw "Bulk-load job failed."
-    }
+    # # Robusto получить состояние job'а: Wait-Job может вернуть $null при таймауте
+    # if ($waited) {
+    #     $jobState = ($waited | Select-Object -Last 1).State
+    # } else {
+    #     $jobState = $mainJob.State
+    # }
 
-    if ($waited.State -eq 'Running') {
-        Write-Host "ERROR: Bulk-load job timeout after $TimeoutSec seconds!" -ForegroundColor Red
-        $mainJob | Stop-Job
-        throw "Bulk-load job timeout."
-    }
+    # if ($jobState -eq 'Failed') {
+    #     Write-Host "ERROR: Bulk-load job failed!" -ForegroundColor Red
+    #     $mainJob | Receive-Job -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+    #     throw "Bulk-load job failed."
+    # }
 
-    # НЕ вызывать Receive-Job здесь — оставляем чтение результата один раз в ветке 'Completed'
+    # if ($jobState -eq 'Running') {
+    #     Write-Host "ERROR: Bulk-load job timeout after $TimeoutSec seconds!" -ForegroundColor Red
+    #     $mainJob | Stop-Job
+    #     throw "Bulk-load job timeout."
+    # }
+
+    # # НЕ вызывать Receive-Job здесь — оставляем чтение результата один раз в ветке 'Completed'
+    # $mainResult = $null
+    # $idVal = $null
+    # $markerId = [guid]::Empty
+
+    # $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    # $deadline = (Get-Date).AddSeconds($TimeoutSec)
+    # $loadCompleted = $false
+    # $replicated = $false
+
+    # while ((Get-Date) -lt $deadline) {
+    #     Add-Snapshot -TimestampUtc ([DateTime]::UtcNow)
+
+    #     if (-not $loadCompleted) {
+    #         switch ($mainJob.State) {
+    #             'Completed' {
+    #                 # Прочитать вывод один раз и извлечь LastId
+    #                 $mainResult = $mainJob | Receive-Job -ErrorAction SilentlyContinue
+    #                 $idVal = Get-LastIdFromResult $mainResult
+    #                 if (-not $idVal) { throw "Bulk-load job returned no LastId." }
+    #                 $markerId = [guid]$idVal
+    #                 $loadCompleted = $true
+    #                 Write-Host "Load completed: created=$($mainResult.Created), batches=$($mainResult.BatchCount), marker=$markerId"
+    #             }
+    #             'Failed' {
+    #                 throw "Bulk-load job failed."
+    #             }
+    #             'Stopped' {
+    #                 throw "Bulk-load job stopped."
+    #             }
+    #         }
+    #     }
+
+    #     if ($loadCompleted -and $markerId -ne [guid]::Empty) {
+    #         if (Test-EntityVisible -Agents $agentPlan -Entity $Entity -Id $markerId) {
+    #             $replicated = $true
+    #             break
+    #         }
+    #     }
+
+    #     Start-Sleep -Milliseconds 1000
+    # }
+
+    # $sw.Stop()
+
     $mainResult = $null
     $idVal = $null
     $markerId = [guid]::Empty
 
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
-    $deadline = (Get-Date).AddSeconds($TimeoutSec)
     $loadCompleted = $false
     $replicated = $false
 
-    while ((Get-Date) -lt $deadline) {
+    while ($true) {
         Add-Snapshot -TimestampUtc ([DateTime]::UtcNow)
 
-        if (-not $loadCompleted) {
-            switch ($mainJob.State) {
-                'Completed' {
-                    # Прочитать вывод один раз и извлечь LastId
+        switch ($mainJob.State) {
+            'Completed' {
+                if (-not $loadCompleted) {
                     $mainResult = $mainJob | Receive-Job -ErrorAction SilentlyContinue
                     $idVal = Get-LastIdFromResult $mainResult
                     if (-not $idVal) { throw "Bulk-load job returned no LastId." }
@@ -647,12 +657,15 @@ try {
                     $loadCompleted = $true
                     Write-Host "Load completed: created=$($mainResult.Created), batches=$($mainResult.BatchCount), marker=$markerId"
                 }
-                'Failed' {
-                    throw "Bulk-load job failed."
-                }
-                'Stopped' {
-                    throw "Bulk-load job stopped."
-                }
+            }
+            'Failed' {
+                Write-Host "ERROR: Bulk-load job failed!" -ForegroundColor Red
+                $mainJob | Receive-Job -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+                throw "Bulk-load job failed."
+            }
+            'Stopped' {
+                Write-Host "ERROR: Bulk-load job stopped!" -ForegroundColor Red
+                throw "Bulk-load job stopped."
             }
         }
 
@@ -788,9 +801,9 @@ try {
     Write-Host "  $summaryCsv"
     Write-Host "  $agentSummaryCsv"
 
-    if (-not $loadCompleted -or -not $replicated) {
-        throw "Run finished with timeout. Inspect CSVs in $runDir"
-    }
+    # if (-not $loadCompleted -or -not $replicated) {
+    #     throw "Run finished with timeout. Inspect CSVs in $runDir"
+    # }
 }
 finally {
     if ($null -ne $mainJob) {

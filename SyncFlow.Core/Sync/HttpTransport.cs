@@ -25,8 +25,45 @@ public class HttpTransport : ISyncTransport
         if (!resp.IsSuccessStatusCode)
             return null;
 
-        var wire = await resp.Content.ReadFromJsonAsync<ChangeBatchWire>(cancellationToken: ct);
-        return wire is null ? null : ToInternal(wire);
+        using var stream = await resp.Content.ReadAsStreamAsync(ct);
+        var wire = await JsonSerializer.DeserializeAsync<ChangeBatchWire>(stream, cancellationToken: ct);
+        
+        if (wire is null)
+            return null;
+
+        System.Diagnostics.Debug.WriteLine($"PullAsync: wire.Changes.Count = {wire.Changes?.Count ?? -1}");
+
+        var result = ToInternalOptimized(wire);
+        
+        return result;
+    }
+
+    private static ChangeBatch ToInternalOptimized(ChangeBatchWire batch)
+    {
+        var encoding = System.Text.Encoding.UTF8;
+        
+        var sourceChanges = batch.Changes ?? new List<SyncEntityWire>();
+        var changes = new List<SyncEntity>(sourceChanges.Count);
+        
+        foreach (var e in sourceChanges)
+        {
+            changes.Add(new SyncEntity
+            {
+                Id = e.Id,
+                TypeName = e.TypeName,
+                SchemaVersion = e.SchemaVersion,
+                PayloadUtf8 = encoding.GetBytes(e.Payload ?? "{}"),
+                UpdatedAt = e.UpdatedAt,
+                IsDeleted = e.IsDeleted
+            });
+        }
+
+        return new ChangeBatch
+        {
+            Id = batch.Id,
+            Timestamp = batch.Timestamp,
+            Changes = changes
+        };
     }
 
     public async Task<bool> PushAsync(Uri peerBaseUri, ChangeBatch batch, CancellationToken ct = default)
@@ -64,21 +101,6 @@ public class HttpTransport : ISyncTransport
             TypeName = e.TypeName,
             SchemaVersion = e.SchemaVersion,
             Payload = System.Text.Encoding.UTF8.GetString(e.PayloadUtf8),
-            UpdatedAt = e.UpdatedAt,
-            IsDeleted = e.IsDeleted
-        }).ToList()
-    };
-
-    private static ChangeBatch ToInternal(ChangeBatchWire batch) => new()
-    {
-        Id = batch.Id,
-        Timestamp = batch.Timestamp,
-        Changes = batch.Changes.Select(e => new SyncEntity
-        {
-            Id = e.Id,
-            TypeName = e.TypeName,
-            SchemaVersion = e.SchemaVersion,
-            PayloadUtf8 = System.Text.Encoding.UTF8.GetBytes(e.Payload ?? "{}"),
             UpdatedAt = e.UpdatedAt,
             IsDeleted = e.IsDeleted
         }).ToList()

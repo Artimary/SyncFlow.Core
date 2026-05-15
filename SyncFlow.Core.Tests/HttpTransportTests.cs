@@ -16,27 +16,35 @@ public class HttpTransportTests
             Assert.Equal(HttpMethod.Get, req.Method);
             Assert.Equal("/api/sync/changes", req.RequestUri!.AbsolutePath);
 
-            var responseBatch = new ChangeBatch
+            var entityId = Guid.NewGuid();
+            var responseBatch = new ChangeBatchWire
             {
                 Id = Guid.NewGuid(),
                 Timestamp = DateTime.UtcNow,
-                Changes = new List<SyncEntity>
+                Changes = new List<SyncEntityWire>
                 {
-                    new SyncEntity
+                    new()
                     {
-                        Id = Guid.NewGuid(),
+                        Id = entityId,
                         TypeName = "Note",
                         SchemaVersion = 1,
-                        PayloadUtf8 = TestPayloads.Utf8("{}"),
+                        Payload = "{}",
                         UpdatedAt = DateTime.UtcNow,
                         IsDeleted = false
                     }
                 }
             };
 
+            // ✅ Явная сериализация для отладки
+            var json = System.Text.Json.JsonSerializer.Serialize(responseBatch, new System.Text.Json.JsonSerializerOptions 
+            { 
+                WriteIndented = true 
+            });
+            System.Diagnostics.Debug.WriteLine($"Response JSON: {json}");
+
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = JsonContent.Create(responseBatch)
+                Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json")
             });
         });
 
@@ -47,7 +55,16 @@ public class HttpTransportTests
 
         Assert.NotNull(result);
         Assert.NotNull(result!.Changes);
+        
+        if (result.Changes.Count == 0)
+        {
+            throw new Xunit.Sdk.XunitException(
+                $"Expected 1 change, but got {result.Changes.Count}. " +
+                $"Batch ID: {result.Id}, Timestamp: {result.Timestamp}");
+        }
+
         Assert.Single(result.Changes);
+        Assert.Equal("Note", result.Changes[0].TypeName);
     }
 
     [Fact]
