@@ -5,11 +5,15 @@ namespace NotesApi.Services;
 
 public sealed class SyncResidentService : IResidentService
 {
-    private readonly ISyncRepository<Resident> _repository;
+    private readonly ISyncCommandRepository<Resident> _commandRepository;
+    private readonly ISyncReadRepository<Resident> _readRepository;
 
-    public SyncResidentService(ISyncRepository<Resident> repository)
+    public SyncResidentService(
+        ISyncCommandRepository<Resident> commandRepository,
+        ISyncReadRepository<Resident> readRepository)
     {
-        _repository = repository;
+        _commandRepository = commandRepository;
+        _readRepository = readRepository;
     }
 
     public async Task<Resident> CreateResidentAsync(string fullName, string address, CancellationToken ct = default)
@@ -21,21 +25,21 @@ public sealed class SyncResidentService : IResidentService
         }, ct);
 
     public Task<Resident?> GetResidentAsync(Guid id, CancellationToken ct = default)
-        => _repository.GetByIdAsync(id, ct);
+        => _readRepository.GetByIdAsync(id, ct);
 
     public Task<IEnumerable<Resident>> GetAllResidentsAsync(CancellationToken ct = default)
-        => _repository.GetAllAsync(ct);
+        => _readRepository.GetAllAsync(ct);
 
     public async Task<Resident> UpsertResidentAsync(Resident resident, CancellationToken ct = default)
     {
         if (resident.Id == Guid.Empty)
             resident.Id = Guid.NewGuid();
 
-        var existing = await _repository.GetByIdAsync(resident.Id, ct);
+        var existing = await _readRepository.GetByIdAsync(resident.Id, ct);
         if (existing is null)
-            await _repository.AddAsync(resident, ct);
+            await _commandRepository.AddAsync(resident, ct);
         else
-            await _repository.UpdateAsync(resident, ct);
+            await _commandRepository.UpdateAsync(resident, ct);
 
         return resident;
     }
@@ -49,15 +53,11 @@ public sealed class SyncResidentService : IResidentService
             if (resident.Id == Guid.Empty)
                 resident.Id = Guid.NewGuid();
 
-            var existing = await _repository.GetByIdAsync(resident.Id, ct);
+            var existing = await _readRepository.GetByIdAsync(resident.Id, ct);
             if (existing is null)
-            {
-                await _repository.AddAsync(resident, ct);
-            }
+                await _commandRepository.AddAsync(resident, ct);
             else
-            {
-                await _repository.UpdateAsync(resident, ct);
-            }
+                await _commandRepository.UpdateAsync(resident, ct);
 
             inserted++;
         }
@@ -67,14 +67,14 @@ public sealed class SyncResidentService : IResidentService
 
     public async Task<bool> DeleteResidentAsync(Guid id, CancellationToken ct = default)
     {
-        var existing = await _repository.GetByIdAsync(id, ct);
+        var existing = await _readRepository.GetByIdAsync(id, ct);
         if (existing is null)
             return false;
 
-        await _repository.DeleteAsync(id, ct);
+        await _commandRepository.DeleteAsync(id, ct);
         return true;
     }
 
     public async Task<long> CountAsync(CancellationToken ct = default)
-        => (await _repository.GetAllAsync(ct)).LongCount();
+        => (await _readRepository.GetAllAsync(ct)).LongCount();
 }

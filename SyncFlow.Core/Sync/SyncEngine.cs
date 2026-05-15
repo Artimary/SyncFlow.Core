@@ -298,7 +298,7 @@ public sealed class SyncEngine
                 {
                     var modelType = FindTypeInLoadedAssemblies(entity.TypeName) ?? typeof(object);
                     var repo = _serviceProvider.GetService(
-                        typeof(ISyncRepository<>).MakeGenericType(modelType));
+                        typeof(ISyncCommandRepository<>).MakeGenericType(modelType));
 
                     if (repo is null)
                     {

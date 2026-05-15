@@ -22,7 +22,7 @@ public class SyncEngineTests
 {
     private static string TaskItemTypeName => typeof(TaskItem).AssemblyQualifiedName!;
 
-    private sealed class FakeSyncRepository<T> : ISyncRepository<T> where T : class
+    private sealed class FakeSyncRepository<T> : ISyncCommandRepository<T> where T : class
     {
         private readonly Dictionary<Guid, T> _db = new();
 
@@ -465,7 +465,7 @@ public class SyncEngineTests
     private static IServiceProvider CreateServiceProvider()
     {
         var services = new ServiceCollection();
-        services.AddSingleton<ISyncRepository<TaskItem>, FakeSyncRepository<TaskItem>>();
+        services.AddSingleton<ISyncCommandRepository<TaskItem>, FakeSyncRepository<TaskItem>>();
         return services.BuildServiceProvider();
     }
 

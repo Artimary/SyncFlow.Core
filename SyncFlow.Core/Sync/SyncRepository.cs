@@ -13,7 +13,7 @@ using SyncFlow.Core.SchemaManagement.Interfaces;
 
 namespace SyncFlow.Core.Sync;
 
-public sealed class SyncRepository<T> : ISyncRepository<T> where T : class
+public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : class
 {
     private readonly IEntityAdapter<T> _adapter;
     private readonly IDynamicEntityMapper _mapper;
@@ -41,8 +41,8 @@ public sealed class SyncRepository<T> : ISyncRepository<T> where T : class
         _schemaManager = schemaManager;
     }
 
-    public Task<T?> GetByIdAsync(Guid id, CancellationToken ct = default)
-        => _adapter.GetByIdAsync(id);
+    // public Task<T?> GetByIdAsync(Guid id, CancellationToken ct = default)
+    //     => _adapter.GetByIdAsync(id);
 
     public async Task AddAsync(T entity, CancellationToken ct = default)
     {
@@ -138,8 +138,8 @@ public sealed class SyncRepository<T> : ISyncRepository<T> where T : class
         }
     }
 
-    public Task<IEnumerable<T>> GetAllAsync(CancellationToken ct = default)
-        => _adapter.GetAllAsync();
+    // public Task<IEnumerable<T>> GetAllAsync(CancellationToken ct = default)
+    //     => _adapter.GetAllAsync();
 
     public async Task ApplyIncomingAsync(SyncEntity incoming, CancellationToken ct = default)
     {

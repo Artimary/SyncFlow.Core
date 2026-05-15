@@ -14,11 +14,15 @@ public interface INoteService
 
 public sealed class NoteService : INoteService
 {
-    private readonly ISyncRepository<Note> _syncRepository;
+    private readonly ISyncCommandRepository<Note> _commandRepository;
+    private readonly ISyncReadRepository<Note> _readRepository;
 
-    public NoteService(ISyncRepository<Note> syncRepository)
+    public NoteService(
+        ISyncCommandRepository<Note> commandRepository,
+        ISyncReadRepository<Note> readRepository)
     {
-        _syncRepository = syncRepository;
+        _commandRepository = commandRepository;
+        _readRepository = readRepository;
     }
 
     public async Task<Note> CreateNoteAsync(string title, string content)
@@ -34,19 +38,19 @@ public sealed class NoteService : INoteService
             UpdatedAt = now
         };
 
-        await _syncRepository.AddAsync(note);
+        await _commandRepository.AddAsync(note);
         return note;
     }
 
     public Task<Note?> GetNoteAsync(Guid id)
-        => _syncRepository.GetByIdAsync(id);
+        => _readRepository.GetByIdAsync(id);
 
     public Task<IEnumerable<Note>> GetAllNotesAsync()
-        => _syncRepository.GetAllAsync();
+        => _readRepository.GetAllAsync();
 
     public async Task<Note?> UpdateNoteAsync(Guid id, string title, string content)
     {
-        var note = await _syncRepository.GetByIdAsync(id);
+        var note = await _readRepository.GetByIdAsync(id);
         if (note is null)
             return null;
 
@@ -54,17 +58,17 @@ public sealed class NoteService : INoteService
         note.Content = content;
         note.UpdatedAt = DateTime.UtcNow;
 
-        await _syncRepository.UpdateAsync(note);
+        await _commandRepository.UpdateAsync(note);
         return note;
     }
 
     public async Task<bool> DeleteNoteAsync(Guid id)
     {
-        var note = await _syncRepository.GetByIdAsync(id);
+        var note = await _readRepository.GetByIdAsync(id);
         if (note is null)
             return false;
 
-        await _syncRepository.DeleteAsync(id);
+        await _commandRepository.DeleteAsync(id);
         return true;
     }
 }

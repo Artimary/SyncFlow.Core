@@ -61,9 +61,9 @@ public static class SyncFlowServiceCollectionExtensions
             return new DynamicConflictResolver(migrationManager, logger);
         });
 
-        // ✅ ПРОСТО: полагаемся на auto-wiring
-        services.AddScoped(typeof(ISyncRepository<>), typeof(SyncRepository<>));
-
+        services.AddScoped(typeof(ISyncCommandRepository<>), typeof(SyncRepository<>));
+        services.AddScoped(typeof(ISyncReadRepository<>), typeof(SyncReadRepository<>));
+        
         // SyncFlow:ConflictResolver = "LWW" (default) | "Dynamic"
         services.AddScoped<IConflictResolver<SyncEntity>>(sp =>
         {

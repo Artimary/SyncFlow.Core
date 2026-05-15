@@ -187,7 +187,8 @@ public sealed class SyncRepositoryTests
     {
         var adapter = new FakeEntityAdapter<NoteItem>();
         var log = new FakeChangeLogStore();
-        var repo = CreateRepository(adapter, log);
+
+        var readRepo = new SyncReadRepository<NoteItem>(adapter);
 
         var a = new NoteItem { Id = Guid.NewGuid(), Title = "A", Priority = 1 };
         var b = new NoteItem { Id = Guid.NewGuid(), Title = "B", Priority = 2 };
@@ -195,7 +196,7 @@ public sealed class SyncRepositoryTests
         await adapter.AddAsync(a);
         await adapter.AddAsync(b);
 
-        var all = await repo.GetAllAsync();
+        var all = await readRepo.GetAllAsync();
 
         Assert.Equal(2, all.Count());
         Assert.Contains(all, x => x.Title == "A");
