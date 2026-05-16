@@ -18,4 +18,6 @@ public interface IEntityAdapter<T>
     Task DeleteAsync(Guid id, bool exists, CancellationToken ct = default);
 
     Task<long> GetLastVersionAsync(Guid id);
+
+    Task<IEnumerable<T>> GetByIdsAsync(IEnumerable<Guid> ids, CancellationToken ct = default);
 }

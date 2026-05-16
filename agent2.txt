@@ -1,0 +1,1040 @@
+
+2026-05-16 21:01:42.015 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:01:42.015 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:01:42.015 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:01:42.015 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:42.015 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:01:42.985 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:42.985 |       ApplyBatchAsync: start BatchId=382263a3-0b11-179f-f867-44fbef86ad40 with 1000 changes
+2026-05-16 21:01:43.068 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:01:43.068 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:43.068 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:01:43.068 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:01:43.068 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:01:43.901 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:43.901 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:01:43.901 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:43.901 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:01:43.901 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:43.901 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:01:44.100 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:44.100 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:01:44.100 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:44.100 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:01:44.100 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:44.100 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:01:44.100 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:44.100 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:01:44.100 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:44.100 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:01:44.301 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:44.301 |       ApplyBatchAsync: start BatchId=0e7d6b9a-2d95-32c1-e49b-8bd281a59f0c with 1000 changes
+2026-05-16 21:01:44.328 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:01:44.328 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:01:44.328 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:01:44.328 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:44.328 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:01:45.289 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:45.289 |       ApplyBatchAsync: start BatchId=d627652b-e338-c439-a306-845c0ca73135 with 1000 changes
+2026-05-16 21:01:45.318 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:01:45.318 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:01:45.318 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:45.318 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:01:45.318 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:01:46.387 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:46.387 |       ApplyBatchAsync: start BatchId=e0180f36-776f-b804-e7ce-14897786797d with 1000 changes
+2026-05-16 21:01:46.414 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:01:46.414 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:46.414 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:01:46.414 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:01:46.414 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:01:46.903 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:46.903 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:01:46.903 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:46.903 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:01:46.903 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:46.903 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:01:47.292 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:47.292 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:01:47.292 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:47.292 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:01:47.292 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:47.292 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:01:47.292 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:47.292 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:01:47.292 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:47.292 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:01:47.700 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:47.700 |       ApplyBatchAsync: start BatchId=7df4c94f-3e77-3fbe-f760-f865255b382c with 1000 changes
+2026-05-16 21:01:47.737 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:01:47.737 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:01:47.737 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:01:47.737 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:47.737 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:01:48.998 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:48.998 |       ApplyBatchAsync: start BatchId=ccf829fa-c90d-168e-ca0f-9c208111eff1 with 1000 changes
+2026-05-16 21:01:49.033 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:01:49.033 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:01:49.033 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:01:49.033 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:49.033 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:01:49.906 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:49.906 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:01:49.906 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:49.906 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:01:49.906 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:49.906 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:01:50.182 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:50.182 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:01:50.182 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:50.182 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:01:50.182 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:50.182 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:01:50.182 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:50.182 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:01:50.182 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:50.182 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:01:50.384 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:50.384 |       ApplyBatchAsync: start BatchId=64260612-508a-3fcd-05b9-6e1261ea80ee with 1000 changes
+2026-05-16 21:01:50.412 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:01:50.412 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:01:50.412 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:01:50.412 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:50.412 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:01:53.020 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:53.020 |       ApplyBatchAsync: start BatchId=83576961-6092-4c94-1eb2-3a55de1e7e1d with 1000 changes
+2026-05-16 21:01:53.054 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:01:53.054 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:53.054 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:01:53.054 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:01:53.054 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:01:54.221 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:54.221 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:01:54.221 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:54.221 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:01:54.221 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:54.221 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:01:54.297 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:54.297 |       ApplyBatchAsync: start BatchId=30e24636-c3c2-a8d4-c763-999ac9968dd8 with 1000 changes
+2026-05-16 21:01:54.332 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:01:54.332 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:01:54.332 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:54.332 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:01:54.332 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:01:54.795 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:54.795 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:01:54.795 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:54.795 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:01:54.795 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:54.795 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:01:54.795 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:54.795 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:01:54.795 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:54.795 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:01:55.921 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:55.921 |       ApplyBatchAsync: start BatchId=d74d3e91-c365-7111-5ca8-0b336ec139a2 with 1000 changes
+2026-05-16 21:01:55.954 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:01:55.954 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:55.954 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:01:55.954 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:01:55.954 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:01:57.221 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:57.221 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:01:57.221 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:57.221 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:01:57.221 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:57.221 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:01:57.916 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:57.916 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:01:57.916 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:57.916 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:01:57.916 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:57.916 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:01:57.916 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:57.916 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:01:57.916 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:01:57.916 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:01:58.013 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:58.013 |       ApplyBatchAsync: start BatchId=96033b00-63bf-4e9c-f6a2-850a8fa75800 with 1000 changes
+2026-05-16 21:01:58.052 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:01:58.052 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:01:58.052 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:58.052 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:01:58.052 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:01:59.609 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:59.609 |       ApplyBatchAsync: start BatchId=38bcd5e4-5d24-b36e-892d-fc1b0b5764a1 with 1000 changes
+2026-05-16 21:01:59.643 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:01:59.643 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:01:59.643 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:01:59.643 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:01:59.643 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:00.219 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:00.219 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:02:00.219 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:00.219 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:02:00.219 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:00.219 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:02:01.197 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:01.197 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:02:01.197 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:01.197 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:02:01.197 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:01.197 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:02:01.197 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:01.197 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:02:01.197 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:01.197 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:02:01.993 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:01.993 |       ApplyBatchAsync: start BatchId=fc8fcb81-b66a-97af-d85e-35c5979bb27f with 1000 changes
+2026-05-16 21:02:02.045 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:02.045 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:02.045 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:02.045 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:02.045 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:03.221 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:03.221 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:02:03.221 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:03.221 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:02:03.221 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:03.221 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:02:03.717 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:03.717 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:02:03.717 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:03.717 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:02:03.717 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:03.717 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:02:03.717 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:03.717 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:02:03.717 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:03.717 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:02:04.610 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:04.610 |       ApplyBatchAsync: start BatchId=f9446666-e88b-3c97-df81-e9ea7db5607e with 1000 changes
+2026-05-16 21:02:04.638 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:04.638 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:04.638 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:04.638 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:04.638 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:06.217 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:06.217 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:02:06.217 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:06.217 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:02:06.217 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:06.217 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:02:06.511 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:06.511 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:02:06.511 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:06.511 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:02:06.511 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:06.511 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:02:06.511 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:06.511 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:02:06.511 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:06.511 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:02:07.219 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:07.219 |       ApplyBatchAsync: start BatchId=a121bc58-f523-413d-14d9-97f64cc8beaf with 1000 changes
+2026-05-16 21:02:07.248 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:07.248 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:07.248 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:07.248 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:07.248 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:09.196 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:09.196 |       ApplyBatchAsync: start BatchId=27d2d39e-9658-a7a4-f0bd-11ac0129b48d with 1000 changes
+2026-05-16 21:02:09.219 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:09.219 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:02:09.219 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:09.219 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:02:09.219 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:09.219 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:02:09.224 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:09.224 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:09.224 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:09.224 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:09.224 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:09.899 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:09.899 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:02:09.899 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:09.899 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:02:09.899 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:09.899 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:02:09.899 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:09.899 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:02:09.899 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:09.899 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:02:12.001 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:12.001 |       ApplyBatchAsync: start BatchId=9f5d9b38-21e5-aa09-fa7b-f8b728cdfe22 with 1000 changes
+2026-05-16 21:02:12.033 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:12.033 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:12.033 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:12.033 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:12.033 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:12.220 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:12.220 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:02:12.220 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:12.220 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:02:12.220 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:12.220 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:02:12.714 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:12.714 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:02:12.714 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:12.714 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:02:12.714 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:12.714 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:02:12.714 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:12.714 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:02:12.714 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:12.714 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:02:14.694 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:14.694 |       ApplyBatchAsync: start BatchId=c9510b8e-e21a-ee7a-612b-0bc49529fc26 with 1000 changes
+2026-05-16 21:02:14.737 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:14.737 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:14.737 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:14.737 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:14.737 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:15.220 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:15.220 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:02:15.220 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:15.220 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:02:15.220 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:15.220 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:02:15.996 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:15.996 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:02:15.996 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:15.996 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:02:15.996 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:15.996 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:02:15.996 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:15.996 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:02:15.996 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:15.996 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:02:18.004 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:18.004 |       ApplyBatchAsync: start BatchId=d74c9bbe-3f30-1bbf-57f7-50c926f5b0fd with 1000 changes
+2026-05-16 21:02:18.042 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:18.042 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:18.042 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:18.042 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:18.042 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:18.217 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:18.217 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:02:18.217 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:18.217 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:02:18.217 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:18.217 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:02:19.011 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:19.011 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:02:19.011 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:19.011 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:02:19.011 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:19.011 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:02:19.011 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:19.011 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:02:19.011 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:19.011 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:02:21.220 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:21.220 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:02:21.221 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:21.221 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:02:21.221 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:21.221 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:02:21.594 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:21.594 |       ApplyBatchAsync: start BatchId=1d78615f-2c64-3a19-8145-fadf34fec4b7 with 1000 changes
+2026-05-16 21:02:21.631 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:21.631 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:21.631 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:21.631 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:21.631 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:21.713 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:21.713 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:02:21.713 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:21.713 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:02:21.713 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:21.713 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:02:21.713 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:21.713 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:02:21.713 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:21.713 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:02:25.370 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:25.370 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:02:25.370 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:25.370 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:02:25.370 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:25.370 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:02:25.867 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:25.867 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:02:25.867 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:25.867 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:02:25.867 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:25.867 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:02:25.867 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:25.867 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:02:25.867 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:25.867 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:02:26.161 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:26.161 |       ApplyBatchAsync: start BatchId=1f68602d-4f1c-a42f-acb4-90d751fedb93 with 1000 changes
+2026-05-16 21:02:26.191 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:26.191 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:26.191 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:26.191 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:26.191 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:28.371 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:28.371 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:02:28.371 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:28.371 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:02:28.371 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:28.371 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:02:28.556 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:28.556 |       ApplyBatchAsync: start BatchId=464853e6-dacc-0f1d-129a-96a712596eae with 1000 changes
+2026-05-16 21:02:28.585 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:28.585 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:28.585 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:28.585 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:28.585 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:28.854 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:28.854 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:02:28.854 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:28.854 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:02:28.854 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:28.854 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:02:28.854 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:28.854 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:02:28.854 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:28.854 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:02:30.284 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:30.284 |       ApplyBatchAsync: start BatchId=4f66ae0a-fdd5-a62f-6b95-64f76ed5f6bf with 1000 changes
+2026-05-16 21:02:30.312 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:30.312 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:30.312 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:30.312 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:30.312 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:31.373 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:31.374 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:02:31.374 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:31.374 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:02:31.374 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:31.374 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:02:31.565 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:31.565 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:02:31.565 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:31.565 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:02:31.565 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:31.565 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:02:31.565 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:31.565 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:02:31.565 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:31.565 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:02:31.851 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:31.851 |       ApplyBatchAsync: start BatchId=d8ef6d4d-06ac-b783-b64c-27071acc1041 with 1000 changes
+2026-05-16 21:02:31.881 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:31.881 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:31.881 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:31.881 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:31.881 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:33.148 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:33.148 |       ApplyBatchAsync: start BatchId=3d48cafa-23a7-0d81-bae8-e3645d73f127 with 1000 changes
+2026-05-16 21:02:33.177 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:33.177 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:33.177 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:33.177 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:33.177 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:34.372 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:34.372 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:02:34.372 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:34.372 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:02:34.372 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:34.372 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:02:34.683 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:34.683 |       ApplyBatchAsync: start BatchId=6a571936-ac18-742d-97f4-8e4537db4c48 with 1000 changes
+2026-05-16 21:02:34.717 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:34.717 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:34.717 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:34.717 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:34.717 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:34.849 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:34.849 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:02:34.849 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:34.849 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:02:34.849 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:34.849 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:02:34.849 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:34.849 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:02:34.849 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:34.849 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:02:35.985 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:35.985 |       ApplyBatchAsync: start BatchId=08c9a9a5-a20f-b6d7-b1eb-99db3c042aaa with 1000 changes
+2026-05-16 21:02:36.023 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:36.023 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:36.023 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:36.023 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:36.023 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:37.246 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:37.246 |       ApplyBatchAsync: start BatchId=a188733e-51bd-4a15-297f-62a68ed00be5 with 1000 changes
+2026-05-16 21:02:37.277 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:37.277 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:37.277 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:37.277 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:37.277 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:37.374 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:37.374 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:02:37.374 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:37.374 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:02:37.374 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:37.374 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:02:37.767 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:37.767 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:02:37.767 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:37.767 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:02:37.767 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:37.767 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:02:37.767 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:37.767 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:02:37.767 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:37.767 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:02:38.667 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:38.667 |       ApplyBatchAsync: start BatchId=3384bab5-1a71-9567-9c67-3a92f6d7aabb with 1000 changes
+2026-05-16 21:02:38.692 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:38.692 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:38.692 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:38.692 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:38.692 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:39.755 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:39.755 |       ApplyBatchAsync: start BatchId=c1bd5f7f-ead3-f256-b865-a159e0cda4c1 with 1000 changes
+2026-05-16 21:02:39.782 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:39.782 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:39.782 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:39.782 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:39.782 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:40.374 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:40.374 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:02:40.374 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:40.374 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:02:40.374 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:40.374 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:02:40.758 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:40.758 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:02:40.758 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:40.758 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:02:40.758 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:40.758 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:02:40.758 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:40.758 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:02:40.758 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:40.758 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:02:41.062 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:41.062 |       ApplyBatchAsync: start BatchId=b463273a-6e1d-5bad-6476-3813cad6759a with 1000 changes
+2026-05-16 21:02:41.124 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:41.124 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:41.124 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:41.124 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:41.124 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:42.074 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:42.074 |       ApplyBatchAsync: start BatchId=ed1bc29d-3bc3-235d-e84a-65c5d8b46828 with 1000 changes
+2026-05-16 21:02:42.103 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:42.103 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:42.103 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:42.103 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:42.103 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:43.054 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:43.054 |       ApplyBatchAsync: start BatchId=f88d72a7-10fa-153a-2be2-abb608c36923 with 1000 changes
+2026-05-16 21:02:43.083 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:43.083 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:43.083 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:43.083 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:43.083 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:43.370 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:43.370 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:02:43.370 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:43.370 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:02:43.370 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:43.370 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:02:43.647 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:43.647 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:02:43.647 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:43.647 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:02:43.647 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:43.647 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:02:43.647 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:43.647 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:02:43.647 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:43.647 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:02:44.083 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:44.083 |       ApplyBatchAsync: start BatchId=c373dfcd-dd78-18ae-a63d-7ac8e0d1e806 with 1000 changes
+2026-05-16 21:02:44.117 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:44.117 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:44.117 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:44.117 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:44.117 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:44.979 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:44.979 |       ApplyBatchAsync: start BatchId=ac4a9d11-0943-c220-3356-eb27571d961d with 1000 changes
+2026-05-16 21:02:45.004 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:45.004 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:45.004 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:45.004 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:45.004 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:45.876 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:45.876 |       ApplyBatchAsync: start BatchId=e77b6420-c185-0a35-d275-af846fd637aa with 1000 changes
+2026-05-16 21:02:45.900 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:45.900 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:45.900 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:45.900 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:45.900 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:46.372 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:46.372 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:02:46.372 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:46.372 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:02:46.372 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:46.372 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:02:46.855 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:46.855 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:02:46.855 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:46.855 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:02:46.855 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:46.855 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:02:46.855 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:46.855 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:02:46.855 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:46.855 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:02:47.180 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:47.180 |       ApplyBatchAsync: start BatchId=8d33bbe8-d71b-d46c-7ac8-b2119442228e with 1000 changes
+2026-05-16 21:02:47.206 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:47.206 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:47.206 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:47.206 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:47.206 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:47.976 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:47.976 |       ApplyBatchAsync: start BatchId=8b85748a-1046-7067-3c5c-ceb7b8b6f491 with 1000 changes
+2026-05-16 21:02:48.013 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:48.013 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:48.013 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:48.013 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:48.013 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:48.693 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:48.693 |       ApplyBatchAsync: start BatchId=ef30ad5b-007a-36e0-9034-71dc5bcda091 with 1000 changes
+2026-05-16 21:02:48.721 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:48.721 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:48.721 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:48.721 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:48.721 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:49.374 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:49.374 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:02:49.374 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:49.374 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:02:49.374 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:49.374 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:02:49.448 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:49.448 |       ApplyBatchAsync: start BatchId=e0d71251-8145-f5ff-e17e-232ef8c0bd78 with 1000 changes
+2026-05-16 21:02:49.492 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:49.492 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:49.492 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:49.492 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:49.492 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:49.849 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:49.849 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:02:49.849 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:49.849 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:02:49.849 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:49.849 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:02:49.849 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:49.849 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:02:49.849 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:49.849 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:02:50.466 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:50.466 |       ApplyBatchAsync: start BatchId=672bd25b-158c-9ed7-1bac-4b0a60edf4fd with 1000 changes
+2026-05-16 21:02:50.501 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:50.501 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:50.501 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:50.501 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:50.501 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:51.084 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:51.084 |       ApplyBatchAsync: start BatchId=8efa6846-cd96-6518-2cbb-d1112e9530e5 with 1000 changes
+2026-05-16 21:02:51.109 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:51.109 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:51.109 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:51.109 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:51.109 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:51.690 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:51.690 |       ApplyBatchAsync: start BatchId=2a47db5c-ee97-7a80-5f33-b1f077d19484 with 1000 changes
+2026-05-16 21:02:51.716 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:51.716 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:51.716 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:51.716 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:51.716 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:52.254 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:52.254 |       ApplyBatchAsync: start BatchId=d4fee766-dfdd-c441-23f2-0fba90b49a9e with 1000 changes
+2026-05-16 21:02:52.287 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:52.287 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:52.287 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:52.287 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:52.287 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:52.373 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:52.373 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:02:52.373 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:52.373 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:02:52.373 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:52.373 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:02:52.774 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:52.774 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:02:52.774 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:52.774 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:02:52.774 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:52.774 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:02:52.774 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:52.774 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:02:52.774 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:52.774 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:02:53.048 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:53.048 |       ApplyBatchAsync: start BatchId=88d89f0e-273c-8fe7-a8f2-624f136b7f24 with 1000 changes
+2026-05-16 21:02:53.743 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:53.743 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:53.743 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:53.743 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:53.743 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:54.708 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:54.708 |       ApplyBatchAsync: start BatchId=a1984786-68e7-f75d-7226-863637ba2e0d with 1000 changes
+2026-05-16 21:02:54.737 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:54.737 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:54.737 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:54.737 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:54.737 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:55.106 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:55.106 |       ApplyBatchAsync: start BatchId=b3577753-b343-3593-0e6f-a5d78d34ada6 with 1000 changes
+2026-05-16 21:02:55.141 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:55.141 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:55.141 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:55.141 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:55.141 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:55.490 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:55.490 |       ApplyBatchAsync: start BatchId=8e1ee695-04bb-8f69-2695-43063d60f08e with 1000 changes
+2026-05-16 21:02:55.519 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:55.519 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:55.519 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:55.519 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:55.519 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:55.797 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:55.797 |       ApplyBatchAsync: start BatchId=28c0c847-f498-d38f-854c-0987e0f477aa with 1000 changes
+2026-05-16 21:02:55.821 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:55.821 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:55.821 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:55.821 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:55.821 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:56.098 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:56.098 |       ApplyBatchAsync: start BatchId=c287643b-7288-e7fa-b989-1dc776ef59fc with 1000 changes
+2026-05-16 21:02:56.124 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:56.124 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:56.124 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:56.124 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:56.124 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:56.316 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:56.316 |       ApplyBatchAsync: start BatchId=a0c866a7-b1aa-7d77-b7d6-01b1fc5b8cfe with 1000 changes
+2026-05-16 21:02:56.352 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:56.352 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:56.352 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:56.352 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:56.352 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:56.533 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:56.533 |       ApplyBatchAsync: start BatchId=ce98f94a-91bc-43fa-e553-4e082f9e326e with 1000 changes
+2026-05-16 21:02:56.563 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:56.563 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:56.563 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:56.563 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:56.563 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:56.611 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:56.611 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:02:56.611 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:56.611 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:02:56.611 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:56.611 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:02:56.802 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:56.802 |       ApplyBatchAsync: start BatchId=0f73f8be-6c2c-beb4-e769-081680463107 with 1000 changes
+2026-05-16 21:02:56.834 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:56.834 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:56.834 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:56.834 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:56.834 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:56.889 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:56.889 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:02:56.889 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:56.889 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:02:56.889 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:56.889 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:02:56.889 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:56.889 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:02:56.889 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:56.889 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:02:57.000 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:57.000 |       ApplyBatchAsync: start BatchId=908ca521-da08-0fc1-74e7-d670f132b5bd with 1000 changes
+2026-05-16 21:02:57.035 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:57.035 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:57.035 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:57.035 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:57.035 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:57.098 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:57.098 |       ApplyBatchAsync: start BatchId=23fa13bd-79ef-66ee-4fc2-391109355e64 with 1000 changes
+2026-05-16 21:02:57.124 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:57.124 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:57.124 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:57.124 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:57.124 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:57.146 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:57.146 |       ApplyBatchAsync: start BatchId=c142bb48-4ca9-22a5-1801-bc7589a2f373 with 1000 changes
+2026-05-16 21:02:57.174 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:57.174 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:57.174 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:57.174 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:57.174 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:57.177 | info: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:57.177 |       ApplyBatchAsync: start BatchId=e5b883a7-40ff-d6f4-d5a5-5ebefde697e4 with 1000 changes
+2026-05-16 21:02:57.206 | [TIMING] FileChangeLogStore: gate wait took 0 ms
+2026-05-16 21:02:57.206 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:57.206 |       ApplyBatchAsync: applied 1000 entities of type NotesApi.Models.Resident
+2026-05-16 21:02:57.206 | [TIMING] FileChangeLogStore: in-memory add took 0 ms
+2026-05-16 21:02:57.206 | [TIMING] FileChangeLogStore: enqueue took 0 ms
+2026-05-16 21:02:59.615 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:59.615 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:02:59.615 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:59.615 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:02:59.615 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:59.615 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:02:59.904 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:02:59.904 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:02:59.904 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:59.904 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:02:59.904 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:59.904 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:02:59.904 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:59.904 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:02:59.904 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:02:59.904 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:03:02.612 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:02.612 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:03:02.612 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:02.612 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:03:02.612 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:02.612 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:03:02.823 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:02.823 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:03:02.823 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:02.823 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:03:02.823 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:02.823 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:03:02.823 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:02.823 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:03:02.823 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:02.823 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:03:05.613 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:05.613 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:03:05.613 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:05.613 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:03:05.613 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:05.613 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:03:05.691 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:05.691 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:03:05.691 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:05.691 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:03:05.691 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:05.691 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:03:05.691 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:05.691 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:03:05.691 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:05.691 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:03:08.609 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:08.609 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:03:08.609 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:08.609 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:03:08.609 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:08.609 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:03:08.909 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:08.909 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:03:08.909 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:08.909 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:03:08.909 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:08.909 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:03:08.909 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:08.909 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:03:08.909 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:08.909 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:03:11.610 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:11.610 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:03:11.610 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:11.610 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:03:11.610 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:11.610 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:03:11.716 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:11.716 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:03:11.716 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:11.716 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:03:11.717 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:11.717 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:03:11.717 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:11.717 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:03:11.717 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:11.717 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:03:14.616 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:14.616 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:03:14.616 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:14.616 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:03:14.616 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:14.616 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:03:14.831 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:14.831 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:03:14.831 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:14.831 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:03:14.831 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:14.831 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:03:14.831 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:14.831 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:03:14.831 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:14.831 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:03:17.615 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:17.615 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:03:17.615 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:17.615 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:03:17.615 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:17.615 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:03:17.889 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:17.889 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:03:17.889 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:17.889 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:03:17.889 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:17.889 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:03:17.889 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:17.889 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:03:17.889 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:17.889 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:03:20.611 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:20.611 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:03:20.611 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:20.611 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:03:20.611 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:20.611 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:03:21.219 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:21.219 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:03:21.219 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:21.219 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:03:21.219 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:21.219 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:03:21.219 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:21.219 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:03:21.219 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:21.219 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:03:23.611 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:23.611 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:03:23.611 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:23.611 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:03:23.611 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:23.611 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:03:23.694 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:23.694 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:03:23.694 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:23.694 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:03:23.694 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:23.694 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:03:23.694 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:23.694 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:03:23.694 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:23.694 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:03:27.846 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:27.846 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:03:27.846 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:27.846 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:03:27.846 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:27.846 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:03:28.223 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:28.224 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:03:28.224 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:28.224 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:03:28.224 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:28.224 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:03:28.224 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:28.224 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:03:28.224 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:28.224 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:03:30.843 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:30.843 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:03:30.843 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:30.843 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:03:30.843 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:30.843 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:03:30.945 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:30.945 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:03:30.945 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:30.945 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:03:30.945 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:30.945 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:03:30.945 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:30.945 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:03:30.945 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:30.945 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:03:33.845 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:33.845 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:03:33.845 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:33.845 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:03:33.845 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:33.845 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:03:34.244 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:34.244 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:03:34.244 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:34.244 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:03:34.244 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:34.244 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:03:34.244 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:34.244 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:03:34.244 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:34.244 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:03:36.844 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:36.844 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:03:36.844 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:36.844 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:03:36.844 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:36.844 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:03:37.128 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:37.128 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:03:37.128 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:37.128 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:03:37.128 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:37.128 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:03:37.128 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:37.128 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:03:37.128 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:37.128 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:03:39.848 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:39.848 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:03:39.848 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:39.848 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:03:39.848 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:39.848 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:03:39.929 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:39.929 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:03:39.929 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:39.929 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:03:39.929 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:39.929 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:03:39.929 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:39.929 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:03:39.929 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:39.929 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:03:42.844 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:42.844 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:03:42.844 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:42.844 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:03:42.844 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:42.844 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:03:43.041 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:43.041 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:03:43.041 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:43.041 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:03:43.041 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:43.041 |       Sync peer http://agent1:8080/: Pushed 0 changes (Success=False)
+2026-05-16 21:03:43.041 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:43.041 |       Sync peer http://agent1:8080/: No data to sync
+2026-05-16 21:03:43.041 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:43.041 |       Sync peer http://agent1:8080/: SUCCESS after 1 attempt(s)
+2026-05-16 21:03:45.845 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:45.845 |       P2PBackgroundSyncWorker: Starting sync cycle with 1 peer(s)
+2026-05-16 21:03:45.845 | info: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:45.845 |       Sync peer http://agent1:8080/: Attempt 1/10
+2026-05-16 21:03:45.845 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:45.845 |       PullAndApplyAsync: start peer=http://agent1:8080/
+2026-05-16 21:03:45.933 | dbug: SyncFlow.Core.Sync.SyncEngine[0]
+2026-05-16 21:03:45.933 |       PullAndApplyAsync: no changes from http://agent1:8080/
+2026-05-16 21:03:45.933 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]
+2026-05-16 21:03:45.933 |       Sync peer http://agent1:8080/: Pulled 0 changes
+2026-05-16 21:03:45.933 | dbug: SyncFlow.Core.Sync.P2PBackgroundSyncWorker[0]

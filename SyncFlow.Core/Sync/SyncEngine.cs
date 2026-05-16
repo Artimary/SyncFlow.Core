@@ -155,113 +155,107 @@ public sealed class SyncEngine
     {
         var cursorKey = $"{peer}_push";
         var cursor = await _log.GetCursorAsync(cursorKey, ct);
+        var since = cursor?.LastSyncTime ?? DateTime.MinValue;
 
-        var sourceBatches = (await _log.GetChangesSinceAsync(_agentId, cursor?.LastSyncTime ?? DateTime.MinValue))
-            ?.ToList() ?? new List<ChangeBatch>();
+        var maxBatchSize = _serviceProvider.GetService<IConfiguration>()?
+            .GetValue<int>("SyncFlow:PushBatchSize") ?? 1000;
 
-        if (sourceBatches.Count == 0)
-            return new PushResult(false, 0);
+        var totalSent = 0;
+        var lastBatchTimestamp = since;
+        Guid lastBatchId = Guid.Empty;
 
-        var changes = sourceBatches.SelectMany(b => b.Changes).ToList();
-        if (changes.Count == 0)
-            return new PushResult(false, 0);
-
-        var batchTimestamp = sourceBatches.Max(b => b.Timestamp);
-        if (batchTimestamp == default)
-            batchTimestamp = DateTime.UtcNow;
-
-        var batch = new ChangeBatch
+        while (true)
         {
-            Id = BatchIdUtils.ComputeDeterministicBatchId(changes, batchTimestamp),
-            Timestamp = batchTimestamp,
-            Changes = changes
-        };
+            // Получаем не более maxBatchSize изменений
+            var sourceBatches = (await _log.GetChangesSinceAsync(_agentId, since, maxBatchSize, ct))
+                ?.ToList() ?? new List<ChangeBatch>();
 
-        _logger.LogInformation(
-            "Attempting Push to {Peer}. BatchId={BatchId}, Changes={Count}, Timestamp={Ts}, FirstChange={First}, LastChange={Last}",
-            peer,
-            batch.Id,
-            batch.Changes.Count,
-            batch.Timestamp.ToString("O"),
-            batch.Changes.FirstOrDefault()?.Id.ToString() ?? "(none)",
-            batch.Changes.LastOrDefault()?.Id.ToString() ?? "(none)");
-
-        for (var attempt = 1; attempt <= _pushRetries; attempt++)
-        {
-            try
-            {
-                var pushed = await _transport.PushAsync(peer, batch, ct);
-                if (pushed)
-                {
-                    _logger.LogInformation(
-                        "Push successful to {Peer}. BatchId={BatchId}, Changes={Count}, Attempt={Attempt}",
-                        peer,
-                        batch.Id,
-                        batch.Changes.Count,
-                        attempt);
-
-                    await _log.MarkDeliveredAsync(peer.ToString(), batch.Id, ct);
-
-                    var nextCursorTime = MaxTimestamp(cursor?.LastSyncTime, batch.Timestamp);
-                    var pushCursor = new SyncCursor
-                    {
-                        LastSyncTime = nextCursorTime,
-                        LastOperationId = batch.Id
-                    };
-                    await _log.SetCursorAsync(cursorKey, pushCursor, ct);
-
-                    return new PushResult(true, batch.Changes.Count);
-                }
-
-                _logger.LogWarning(
-                    "Push attempt {Attempt}/{Retries} returned false. Not retrying because transport reported non-success without exception. Peer={Peer}, BatchId={BatchId}",
-                    attempt,
-                    _pushRetries,
-                    peer,
-                    batch.Id);
-
+            if (sourceBatches.Count == 0)
                 break;
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                _logger.LogWarning("Push cancelled by token. Peer={Peer}, BatchId={BatchId}, Attempt={Attempt}", peer, batch.Id, attempt);
-                break;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(
-                    ex,
-                    "Exception during push attempt {Attempt}/{Retries} to {Peer}. BatchId={BatchId}",
-                    attempt,
-                    _pushRetries,
-                    peer,
-                    batch.Id);
 
-                if (attempt < _pushRetries)
+            var changes = sourceBatches.SelectMany(b => b.Changes).ToList();
+            if (changes.Count == 0)
+                break;
+
+            var batchTimestamp = sourceBatches.Max(b => b.Timestamp);
+            if (batchTimestamp == default)
+                batchTimestamp = DateTime.UtcNow;
+
+            var batch = new ChangeBatch
+            {
+                Id = BatchIdUtils.ComputeDeterministicBatchId(changes, batchTimestamp),
+                Timestamp = batchTimestamp,
+                Changes = changes
+            };
+
+            _logger.LogInformation(
+                "Attempting Push chunk to {Peer}. Chunk size: {ChunkSize}, BatchId={BatchId}, Total sent so far: {TotalSent}",
+                peer, changes.Count, batch.Id, totalSent);
+
+            var pushed = false;
+            for (var attempt = 1; attempt <= _pushRetries; attempt++)
+            {
+                try
                 {
-                    try
+                    pushed = await _transport.PushAsync(peer, batch, ct);
+                    if (pushed)
                     {
-                        var delaySeconds = _pushRetryDelaySeconds * (int)Math.Pow(2, attempt - 1);
-                        var delay = TimeSpan.FromSeconds(delaySeconds);
-                        _logger.LogDebug("Waiting {Delay} before next push attempt to {Peer}", delay, peer);
-                        await Task.Delay(delay, ct);
-                    }
-                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                    {
-                        _logger.LogDebug("Push retry delay cancelled.");
+                        _logger.LogInformation("Push chunk successful to {Peer}. BatchId={BatchId}, Attempt={Attempt}", peer, batch.Id, attempt);
                         break;
                     }
+
+                    _logger.LogWarning("Push chunk attempt {Attempt}/{Retries} returned false for {Peer}. BatchId={BatchId}", attempt, _pushRetries, peer, batch.Id);
+                    if (attempt < _pushRetries)
+                    {
+                        var delaySec = _pushRetryDelaySeconds * (int)Math.Pow(2, attempt - 1);
+                        await Task.Delay(TimeSpan.FromSeconds(delaySec), ct);
+                    }
+                }
+                catch (Exception ex) when (attempt < _pushRetries)
+                {
+                    _logger.LogWarning(ex, "Push chunk attempt {Attempt}/{Retries} failed for {Peer}", attempt, _pushRetries, peer);
+                    var delaySec = _pushRetryDelaySeconds * (int)Math.Pow(2, attempt - 1);
+                    await Task.Delay(TimeSpan.FromSeconds(delaySec), ct);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Push chunk failed permanently for {Peer}", peer);
+                    return new PushResult(false, totalSent);
                 }
             }
+
+            if (!pushed)
+            {
+                _logger.LogWarning("Push chunk failed after retries. Aborting push for {Peer}", peer);
+                return new PushResult(false, totalSent);
+            }
+
+            // Отмечаем каждый батч как доставленный
+            foreach (var b in sourceBatches)
+                await _log.MarkDeliveredAsync(peer.ToString(), b.Id, ct);
+
+            totalSent += changes.Count;
+            lastBatchTimestamp = batchTimestamp;
+            lastBatchId = batch.Id;
+            since = batchTimestamp; // сдвигаем since для следующей итерации
+
+            if (changes.Count < maxBatchSize)
+                break;
         }
 
-        _logger.LogWarning(
-            "Push to {Peer} failed after {Retries} attempts. BatchId={BatchId}. Cursor not advanced.",
-            peer,
-            _pushRetries,
-            batch.Id);
+        if (totalSent == 0)
+            return new PushResult(false, 0);
 
-        return new PushResult(false, 0);
+        // Обновляем курсор один раз после успешной отправки всех частей
+        var pushCursor = new SyncCursor
+        {
+            LastSyncTime = lastBatchTimestamp,
+            LastOperationId = lastBatchId
+        };
+        await _log.SetCursorAsync(cursorKey, pushCursor, ct);
+
+        _logger.LogInformation("Push to {Peer} completed. Total changes sent: {TotalSent}", peer, totalSent);
+        return new PushResult(true, totalSent);
     }
 
     public async Task<int> ApplyBatchAsync(ChangeBatch changeBatch, CancellationToken ct = default)

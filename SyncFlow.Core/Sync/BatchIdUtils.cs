@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using SyncFlow.Core.Models;
 
@@ -9,53 +10,81 @@ namespace SyncFlow.Core.Sync
     public static class BatchIdUtils
     {
         /// <summary>
-        /// Computes a deterministic Guid batch ID using fast FNV-1a + SplitMix64 hashing.
+        /// Computes a deterministic Guid batch ID using incremental SHA256 hashing.
+        /// Memory-efficient: does not build huge intermediate strings.
         /// </summary>
         public static Guid ComputeDeterministicBatchId(IReadOnlyCollection<SyncEntity> changes, DateTime timestamp)
         {
-            if (changes == null || changes.Count == 0) return Guid.Empty;
+            if (changes == null || changes.Count == 0)
+                return Guid.Empty;
 
-            var canonical = string.Join(
-                "\n",
-                changes
-                    .OrderBy(c => c.UpdatedAt)
-                    .ThenBy(c => c.Id)
-                    .Select(c =>
-                        $"{c.Id}|{c.TypeName}|{c.SchemaVersion}|{c.UpdatedAt.ToUniversalTime().Ticks}|{c.IsDeleted}|{Convert.ToHexString(c.PayloadUtf8)}"));
+            using var incrementalHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
 
-            var aggregate = $"{timestamp.ToUniversalTime().Ticks}\n{canonical}";
-            var data = Encoding.UTF8.GetBytes(aggregate);
+            // Добавляем timestamp первым
+            AddLong(incrementalHash, timestamp.ToUniversalTime().Ticks);
 
-            ulong h1 = FnV1a64(data);
-            ulong h2 = SplitMix64(h1);
-
-            var bytes = new byte[16];
-            Array.Copy(BitConverter.GetBytes(h1), 0, bytes, 0, 8);
-            Array.Copy(BitConverter.GetBytes(h2), 0, bytes, 8, 8);
-
-            return new Guid(bytes);
-        }
-
-        private static ulong FnV1a64(byte[] data)
-        {
-            const ulong offset = 14695981039346656037UL;
-            const ulong prime = 1099511628211UL;
-            ulong hash = offset;
-            foreach (var b in data)
+            // Сортируем изменения для детерминированности
+            foreach (var change in changes.OrderBy(c => c.UpdatedAt).ThenBy(c => c.Id))
             {
-                hash ^= b;
-                hash *= prime;
+                AddGuid(incrementalHash, change.Id);
+                AddString(incrementalHash, change.TypeName);
+                AddInt(incrementalHash, change.SchemaVersion);
+                AddLong(incrementalHash, change.UpdatedAt.ToUniversalTime().Ticks);
+                AddBool(incrementalHash, change.IsDeleted);
+                AddBytes(incrementalHash, change.PayloadUtf8);
+                AddSeparator(incrementalHash); // разделитель между изменениями
             }
-            return hash;
+
+            var hash = incrementalHash.GetHashAndReset();
+            var guidBytes = new byte[16];
+            Array.Copy(hash, guidBytes, 16);
+            return new Guid(guidBytes);
         }
 
-        private static ulong SplitMix64(ulong x)
+        private static void AddLong(IncrementalHash hash, long value)
         {
-            x += 0x9E3779B97F4A7C15UL;
-            x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9UL;
-            x = (x ^ (x >> 27)) * 0x94D049BB133111EBUL;
-            x = x ^ (x >> 31);
-            return x;
+            var bytes = BitConverter.GetBytes(value);
+            hash.AppendData(bytes);
+        }
+
+        private static void AddInt(IncrementalHash hash, int value)
+        {
+            var bytes = BitConverter.GetBytes(value);
+            hash.AppendData(bytes);
+        }
+
+        private static void AddGuid(IncrementalHash hash, Guid value)
+        {
+            var bytes = value.ToByteArray();
+            hash.AppendData(bytes);
+        }
+
+        private static void AddBool(IncrementalHash hash, bool value)
+        {
+            var bytes = BitConverter.GetBytes(value);
+            hash.AppendData(bytes);
+        }
+
+        private static void AddString(IncrementalHash hash, string? str)
+        {
+            if (string.IsNullOrEmpty(str))
+            {
+                hash.AppendData(Array.Empty<byte>());
+                return;
+            }
+            var bytes = Encoding.UTF8.GetBytes(str);
+            hash.AppendData(bytes);
+        }
+
+        private static void AddBytes(IncrementalHash hash, byte[] bytes)
+        {
+            hash.AppendData(bytes);
+        }
+
+        private static void AddSeparator(IncrementalHash hash)
+        {
+            // Добавляем уникальный разделитель, чтобы избежать коллизий
+            hash.AppendData(new byte[] { 0xFF, 0xFE, 0xFD });
         }
     }
 }

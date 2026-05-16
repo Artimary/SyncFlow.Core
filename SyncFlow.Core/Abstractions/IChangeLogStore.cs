@@ -12,4 +12,6 @@ public interface IChangeLogStore
 
     Task<bool> HasAppliedAsync(Guid batchId, CancellationToken ct = default);
     Task MarkDeliveredAsync(string remoteAgentId, Guid batchId, CancellationToken ct = default);
+
+    Task<IEnumerable<ChangeBatch>> GetChangesSinceAsync(string remoteAgentId, DateTime since, int maxChanges, CancellationToken ct = default);
 }

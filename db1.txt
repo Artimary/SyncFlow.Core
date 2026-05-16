@@ -1,0 +1,69 @@
+2026-05-16 18:55:09.670 | The files belonging to this database system will be owned by user "postgres".
+2026-05-16 18:55:09.670 | This user must also own the server process.
+2026-05-16 18:55:09.670 | 
+2026-05-16 18:55:09.672 | The database cluster will be initialized with locale "en_US.utf8".
+2026-05-16 18:55:09.672 | The default database encoding has accordingly been set to "UTF8".
+2026-05-16 18:55:09.672 | The default text search configuration will be set to "english".
+2026-05-16 18:55:09.672 | 
+2026-05-16 18:55:09.672 | Data page checksums are disabled.
+2026-05-16 18:55:09.672 | 
+2026-05-16 18:55:09.672 | fixing permissions on existing directory /var/lib/postgresql/data ... ok
+2026-05-16 18:55:09.675 | creating subdirectories ... ok
+2026-05-16 18:55:09.675 | selecting dynamic shared memory implementation ... posix
+2026-05-16 18:55:09.688 | selecting default max_connections ... 100
+2026-05-16 18:55:09.752 | selecting default shared_buffers ... 128MB
+2026-05-16 18:55:09.849 | selecting default time zone ... UTC
+2026-05-16 18:55:09.850 | creating configuration files ... ok
+2026-05-16 18:55:10.074 | running bootstrap script ... ok
+2026-05-16 18:55:10.375 | sh: locale: not found
+2026-05-16 18:55:10.375 | 2026-05-16 15:55:10.375 UTC [35] WARNING:  no usable system locales were found
+2026-05-16 18:55:11.064 | performing post-bootstrap initialization ... ok
+2026-05-16 18:55:13.146 | syncing data to disk ... ok
+2026-05-16 18:55:13.146 | 
+2026-05-16 18:55:13.146 | 
+2026-05-16 18:55:13.146 | Success. You can now start the database server using:
+2026-05-16 18:55:13.146 | 
+2026-05-16 18:55:13.146 |     pg_ctl -D /var/lib/postgresql/data -l logfile start
+2026-05-16 18:55:13.146 | 
+2026-05-16 18:55:13.146 | initdb: warning: enabling "trust" authentication for local connections
+2026-05-16 18:55:13.146 | initdb: hint: You can change this by editing pg_hba.conf or using the option -A, or --auth-local and --auth-host, the next time you run initdb.
+2026-05-16 18:55:13.187 | waiting for server to start....2026-05-16 15:55:13.186 UTC [41] LOG:  starting PostgreSQL 16.11 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit
+2026-05-16 18:55:13.192 | 2026-05-16 15:55:13.192 UTC [41] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"
+2026-05-16 18:55:13.212 | 2026-05-16 15:55:13.212 UTC [44] LOG:  database system was shut down at 2026-05-16 15:55:11 UTC
+2026-05-16 18:55:13.222 | 2026-05-16 15:55:13.222 UTC [41] LOG:  database system is ready to accept connections
+2026-05-16 18:55:13.263 |  done
+2026-05-16 18:55:13.263 | server started
+2026-05-16 18:55:13.351 | CREATE DATABASE
+2026-05-16 18:55:13.351 | 
+2026-05-16 18:55:13.351 | 
+2026-05-16 18:55:13.351 | /usr/local/bin/docker-entrypoint.sh: ignoring /docker-entrypoint-initdb.d/*
+2026-05-16 18:55:13.351 | 
+2026-05-16 18:55:13.352 | waiting for server to shut down....2026-05-16 15:55:13.352 UTC [41] LOG:  received fast shutdown request
+2026-05-16 18:55:13.357 | 2026-05-16 15:55:13.357 UTC [41] LOG:  aborting any active transactions
+2026-05-16 18:55:13.359 | 2026-05-16 15:55:13.359 UTC [41] LOG:  background worker "logical replication launcher" (PID 47) exited with exit code 1
+2026-05-16 18:55:13.359 | 2026-05-16 15:55:13.359 UTC [42] LOG:  shutting down
+2026-05-16 18:55:13.368 | 2026-05-16 15:55:13.368 UTC [42] LOG:  checkpoint starting: shutdown immediate
+2026-05-16 18:55:14.247 | 2026-05-16 15:55:14.246 UTC [42] LOG:  checkpoint complete: wrote 926 buffers (5.7%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.066 s, sync=0.769 s, total=0.888 s; sync files=301, longest=0.036 s, average=0.003 s; distance=4272 kB, estimate=4272 kB; lsn=0/191E928, redo lsn=0/191E928
+2026-05-16 18:55:14.252 | 2026-05-16 15:55:14.252 UTC [41] LOG:  database system is shut down
+2026-05-16 18:55:14.254 |  done
+2026-05-16 18:55:14.254 | server stopped
+2026-05-16 18:55:14.254 | 
+2026-05-16 18:55:14.254 | PostgreSQL init process complete; ready for start up.
+2026-05-16 18:55:14.254 | 
+2026-05-16 18:55:14.289 | 2026-05-16 15:55:14.289 UTC [1] LOG:  starting PostgreSQL 16.11 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit
+2026-05-16 18:55:14.290 | 2026-05-16 15:55:14.290 UTC [1] LOG:  listening on IPv4 address "0.0.0.0", port 5432
+2026-05-16 18:55:14.290 | 2026-05-16 15:55:14.290 UTC [1] LOG:  listening on IPv6 address "::", port 5432
+2026-05-16 18:55:14.313 | 2026-05-16 15:55:14.312 UTC [1] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"
+2026-05-16 18:55:14.324 | 2026-05-16 15:55:14.324 UTC [57] LOG:  database system was shut down at 2026-05-16 15:55:14 UTC
+2026-05-16 18:55:14.333 | 2026-05-16 15:55:14.332 UTC [1] LOG:  database system is ready to accept connections
+2026-05-16 18:55:16.431 | 2026-05-16 15:55:16.431 UTC [69] ERROR:  relation "__EFMigrationsHistory" does not exist at character 45
+2026-05-16 18:55:16.431 | 2026-05-16 15:55:16.431 UTC [69] STATEMENT:  SELECT "MigrationId", "ProductVersion"
+2026-05-16 18:55:16.431 | 	FROM "__EFMigrationsHistory"
+2026-05-16 18:55:16.431 | 	ORDER BY "MigrationId"
+2026-05-16 18:57:23.909 | 2026-05-16 15:57:23.909 UTC [1] LOG:  received fast shutdown request
+2026-05-16 18:57:23.919 | 2026-05-16 15:57:23.918 UTC [1] LOG:  aborting any active transactions
+2026-05-16 18:57:23.921 | 2026-05-16 15:57:23.920 UTC [1] LOG:  background worker "logical replication launcher" (PID 60) exited with exit code 1
+2026-05-16 18:57:23.921 | 2026-05-16 15:57:23.920 UTC [55] LOG:  shutting down
+2026-05-16 18:57:23.931 | 2026-05-16 15:57:23.931 UTC [55] LOG:  checkpoint starting: shutdown immediate
+2026-05-16 18:57:24.056 | 2026-05-16 15:57:24.056 UTC [55] LOG:  checkpoint complete: wrote 362 buffers (2.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.024 s, sync=0.078 s, total=0.136 s; sync files=68, longest=0.012 s, average=0.002 s; distance=3664 kB, estimate=3664 kB; lsn=0/1CB2CF0, redo lsn=0/1CB2CF0
+2026-05-16 18:57:24.060 | 2026-05-16 15:57:24.060 UTC [1] LOG:  database system is shut down

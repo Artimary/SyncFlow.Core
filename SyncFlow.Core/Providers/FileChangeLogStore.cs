@@ -294,6 +294,33 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
         await File.AppendAllTextAsync(_filePath, line + Environment.NewLine, ct);
     }
 
+    public async Task<IEnumerable<ChangeBatch>> GetChangesSinceAsync(string remoteAgentId, DateTime since, int maxChanges, CancellationToken ct = default)
+    {
+        var peerKey = NormalizeKey(remoteAgentId);
+
+        await _gate.WaitAsync(ct);
+        try
+        {
+            var peerDelivered = _deliveredByPeer.TryGetValue(peerKey, out var delivered)
+                ? delivered
+                : new ConcurrentDictionary<Guid, bool>();
+
+            var result = new List<ChangeBatch>();
+            var remaining = maxChanges;
+
+            foreach (var batch in _batches.Where(b => b.Timestamp > since && !peerDelivered.ContainsKey(b.Id)).OrderBy(b => b.Timestamp))
+            {
+                result.Add(batch);
+                remaining -= batch.Changes.Count;
+                if (remaining <= 0)
+                    break;
+            }
+
+            return result;
+        }
+        finally { _gate.Release(); }
+    }
+
     private void RewriteAsNdjson(IEnumerable<ChangeBatch> batches)
     {
         var lines = batches

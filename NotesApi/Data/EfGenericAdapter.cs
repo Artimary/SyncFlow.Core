@@ -10,7 +10,7 @@ using SyncFlow.Core.Abstractions;
 
 namespace NotesApi.Data;
 
-public sealed class EfGenericAdapter<T> : IEntityAdapter<T> where T : class
+public sealed class EfGenericAdapter<T> : IEntityAdapter<T>, IBatchEntityAdapter<T> where T : class
 {
     private readonly AppDbContext _db;
 
@@ -18,6 +18,19 @@ public sealed class EfGenericAdapter<T> : IEntityAdapter<T> where T : class
     {
         _db = db;
     }
+
+    // Explicit IBatchEntityAdapter<T> implementation reusing existing cores
+    async Task IBatchEntityAdapter<T>.AddRangeAsync(IEnumerable<T> entities, CancellationToken ct)
+        => await AddRangeAsyncCore(entities, ct);
+
+    async Task IBatchEntityAdapter<T>.UpdateRangeAsync(IEnumerable<T> entities, CancellationToken ct)
+        => await UpdateRangeAsyncCore(entities, ct);
+
+    async Task IBatchEntityAdapter<T>.DeleteRangeAsync(IEnumerable<Guid> ids, CancellationToken ct)
+        => await DeleteRangeAsyncCore(ids, ct);
+
+    async Task IBatchEntityAdapter<T>.SaveChangesAsync(CancellationToken ct)
+        => await _db.SaveChangesAsync(ct);
 
     // ============ Read operations ============
 
@@ -201,5 +214,16 @@ public sealed class EfGenericAdapter<T> : IEntityAdapter<T> where T : class
 
         idProp.SetValue(entity, id);
         return entity;
+    }
+
+    public async Task<IEnumerable<T>> GetByIdsAsync(IEnumerable<Guid> ids, CancellationToken ct = default)
+    {
+        var idList = ids?.Distinct().ToList() ?? new List<Guid>();
+        if (idList.Count == 0) return Array.Empty<T>();
+
+        return await _db.Set<T>()
+            .AsNoTracking()
+            .Where(e => idList.Contains(EF.Property<Guid>(e, "Id")))
+            .ToListAsync(ct);
     }
 }
