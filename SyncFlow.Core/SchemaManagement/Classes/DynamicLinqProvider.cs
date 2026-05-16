@@ -2,6 +2,7 @@ using System.Collections;
 using System.Linq.Expressions;
 using System.Text.Json.Nodes;
 using SyncFlow.Core.Models;
+using SyncFlow.Core.ReadModel;
 
 namespace SyncFlow.Core.SchemaManagement.Classes;
 
@@ -18,9 +19,10 @@ public sealed class DynamicEntityRow
 
 public sealed class DynamicQueryProvider : IQueryProvider
 {
-    private readonly Func<IEnumerable<DynamicEntityRow>> _sourceFactory;
+    private readonly Func<IQueryable<DynamicEntityRow>> _sourceFactory;
 
-    public DynamicQueryProvider(Func<IEnumerable<DynamicEntityRow>> sourceFactory) => _sourceFactory = sourceFactory;
+    public DynamicQueryProvider(Func<IQueryable<DynamicEntityRow>> sourceFactory)
+        => _sourceFactory = sourceFactory;
 
     public IQueryable CreateQuery(Expression expression)
         => new DynamicQueryable<DynamicEntityRow>(this, expression);
@@ -33,7 +35,7 @@ public sealed class DynamicQueryProvider : IQueryProvider
 
     public TResult Execute<TResult>(Expression expression)
     {
-        var source = _sourceFactory().AsQueryable();
+        var source = _sourceFactory();
         var rewritten = new ReplaceRootVisitor(source).Visit(expression)!;
         return source.Provider.Execute<TResult>(rewritten);
     }
@@ -41,12 +43,14 @@ public sealed class DynamicQueryProvider : IQueryProvider
     private sealed class ReplaceRootVisitor : ExpressionVisitor
     {
         private readonly IQueryable _source;
+
         public ReplaceRootVisitor(IQueryable source) => _source = source;
 
         protected override Expression VisitConstant(ConstantExpression node)
         {
             if (typeof(IDynamicQueryableMarker).IsAssignableFrom(node.Type))
                 return Expression.Constant(_source);
+
             return base.VisitConstant(node);
         }
     }
@@ -72,25 +76,30 @@ public sealed class DynamicQueryable<T> : IQueryable<T>, IDynamicQueryableMarker
 
 public sealed class DynamicLinqService
 {
-    private readonly Func<string, IEnumerable<SyncEntity>> _reader;
+    private readonly Func<IQueryable<DynamicEntityRow>> _sourceFactory;
 
+    public DynamicLinqService(Func<IQueryable<DynamicEntityRow>> sourceFactory)
+    {
+        _sourceFactory = sourceFactory;
+    }
+
+    public DynamicLinqService(ProjectionCache<DynamicEntityRow> projectionCache)
+    {
+        _sourceFactory = () => projectionCache.AsQueryable();
+    }
+
+    [Obsolete("Use the ProjectionCache<DynamicEntityRow>-based constructor or pass IQueryable<DynamicEntityRow>.")]
     public DynamicLinqService(Func<string, IEnumerable<SyncEntity>> reader)
     {
-        _reader = reader;
+        _sourceFactory = () => throw new InvalidOperationException(
+            "This overload is legacy. Use the ProjectionCache-based constructor.");
     }
 
     public IQueryable<DynamicEntityRow> Query(string typeName)
     {
-        IEnumerable<DynamicEntityRow> Source() =>
-            _reader(typeName).Select(e => new DynamicEntityRow
-            {
-                Id = e.Id,
-                TypeName = e.TypeName,
-                SchemaVersion = e.SchemaVersion,
-                UpdatedAt = e.UpdatedAt,
-                Data = JsonNode.Parse(e.PayloadUtf8) as JsonObject ?? new JsonObject()
-            });
+        var source = _sourceFactory();
 
-        return new DynamicQueryable<DynamicEntityRow>(new DynamicQueryProvider(Source));
+        return new DynamicQueryable<DynamicEntityRow>(
+            new DynamicQueryProvider(() => source.Where(x => x.TypeName == typeName)));
     }
 }

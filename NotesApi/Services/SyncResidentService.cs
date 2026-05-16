@@ -1,3 +1,8 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using NotesApi.Models;
 using SyncFlow.Core.Abstractions;
 
@@ -39,30 +44,22 @@ public sealed class SyncResidentService : IResidentService
         if (existing is null)
             await _commandRepository.AddAsync(resident, ct);
         else
-            await _commandRepository.UpdateAsync(resident, ct);
+            await _commandRepository.UpdateAsync(resident, ct); // fallback if needed
 
         return resident;
     }
 
     public async Task<int> BulkInsertAsync(IReadOnlyCollection<Resident> residents, CancellationToken ct = default)
     {
-        var inserted = 0;
+        ArgumentNullException.ThrowIfNull(residents);
+        foreach (var r in residents) if (r.Id == Guid.Empty) r.Id = Guid.NewGuid();
 
-        foreach (var resident in residents)
-        {
-            if (resident.Id == Guid.Empty)
-                resident.Id = Guid.NewGuid();
-
-            var existing = await _readRepository.GetByIdAsync(resident.Id, ct);
-            if (existing is null)
-                await _commandRepository.AddAsync(resident, ct);
-            else
-                await _commandRepository.UpdateAsync(resident, ct);
-
-            inserted++;
-        }
-
-        return inserted;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        await _commandRepository.AddRangeAsync(residents, ct);
+        sw.Stop();
+        // Используем любой логгер, например, Console.WriteLine или ILogger
+        Console.WriteLine($"[TIMING] BulkInsertAsync (AddRangeAsync) took {sw.ElapsedMilliseconds} ms for {residents.Count} records");
+        return residents.Count;
     }
 
     public async Task<bool> DeleteResidentAsync(Guid id, CancellationToken ct = default)

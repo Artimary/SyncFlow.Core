@@ -69,10 +69,6 @@ public sealed class EfGenericAdapter<T> : IEntityAdapter<T> where T : class
 
     // ============ Write operations (single entity) ============
 
-    /// <summary>
-    /// Добавить новую сущность (без проверки существования).
-    /// Вызывает SaveChanges сразу.
-    /// </summary>
     public Task AddAsync(T entity) => AddAsync(entity, default);
 
     public async Task AddAsync(T entity, CancellationToken ct = default)
@@ -83,10 +79,21 @@ public sealed class EfGenericAdapter<T> : IEntityAdapter<T> where T : class
         await _db.SaveChangesAsync(ct);
     }
 
-    /// <summary>
-    /// Обновить существующую сущность (без проверки существования).
-    /// Вызывает SaveChanges сразу.
-    /// </summary>
+    public Task AddRangeAsync(IEnumerable<T> entities, CancellationToken ct = default)
+        => AddRangeAsyncCore(entities, ct);
+
+    private async Task AddRangeAsyncCore(IEnumerable<T> entities, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+
+        var list = entities as IList<T> ?? entities.ToList();
+        if (list.Count == 0)
+            return;
+
+        await _db.Set<T>().AddRangeAsync(list, ct);
+        await _db.SaveChangesAsync(ct);
+    }
+
     public Task UpdateAsync(T entity) => UpdateAsync(entity, default);
 
     public async Task UpdateAsync(T entity, CancellationToken ct = default)
@@ -97,11 +104,21 @@ public sealed class EfGenericAdapter<T> : IEntityAdapter<T> where T : class
         await _db.SaveChangesAsync(ct);
     }
 
-    /// <summary>
-    /// Upsert: insert если не существует, update если существует.
-    /// Знаем состояние заранее — не требует FindAsync.
-    /// Вызывает SaveChanges сразу.
-    /// </summary>
+    public Task UpdateRangeAsync(IEnumerable<T> entities, CancellationToken ct = default)
+        => UpdateRangeAsyncCore(entities, ct);
+
+    private async Task UpdateRangeAsyncCore(IEnumerable<T> entities, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+
+        var list = entities as IList<T> ?? entities.ToList();
+        if (list.Count == 0)
+            return;
+
+        _db.Set<T>().UpdateRange(list);
+        await _db.SaveChangesAsync(ct);
+    }
+
     public async Task UpsertAsync(T entity, bool exists, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(entity);
@@ -109,36 +126,18 @@ public sealed class EfGenericAdapter<T> : IEntityAdapter<T> where T : class
         var set = _db.Set<T>();
 
         if (exists)
-        {
             set.Update(entity);
-        }
         else
-        {
             set.Add(entity);
-        }
 
         await _db.SaveChangesAsync(ct);
     }
 
-    /// <summary>
-    /// Удалить сущность без проверки существования.
-    /// Вызывает SaveChanges сразу.
-    /// </summary>
     public async Task DeleteAsync(Guid id, CancellationToken ct = default)
     {
         var set = _db.Set<T>();
 
-        // Создаём stub-сущность с ID для удаления (без доп. запроса)
-        var entity = Activator.CreateInstance<T>()
-            ?? throw new InvalidOperationException($"Cannot create instance of {typeof(T).Name}.");
-
-        var idProp = typeof(T).GetProperty("Id")
-            ?? throw new InvalidOperationException($"{typeof(T).Name} must have an Id property.");
-
-        if (idProp.PropertyType != typeof(Guid))
-            throw new InvalidOperationException($"{typeof(T).Name}.Id must be Guid.");
-
-        idProp.SetValue(entity, id);
+        var entity = CreateStubEntity(id);
 
         set.Attach(entity);
         set.Remove(entity);
@@ -149,30 +148,48 @@ public sealed class EfGenericAdapter<T> : IEntityAdapter<T> where T : class
         }
         catch (DbUpdateConcurrencyException)
         {
-            // Сущность уже была удалена — это OK
+            // already deleted
         }
     }
 
-    /// <summary>
-    /// Удалить сущность по ID (перегрузка без CancellationToken).
-    /// Вызывает SaveChanges сразу.
-    /// </summary>
     public Task DeleteAsync(Guid id)
     {
         return DeleteAsync(id, CancellationToken.None);
     }
 
-    /// <summary>
-    /// Удалить сущность, зная её существование заранее.
-    /// Вызывает SaveChanges сразу.
-    /// </summary>
     public async Task DeleteAsync(Guid id, bool exists, CancellationToken ct = default)
     {
         if (!exists)
             return;
 
         var set = _db.Set<T>();
+        var entity = CreateStubEntity(id);
 
+        set.Attach(entity);
+        set.Remove(entity);
+
+        await _db.SaveChangesAsync(ct);
+    }
+
+    public Task DeleteRangeAsync(IEnumerable<Guid> ids, CancellationToken ct = default)
+        => DeleteRangeAsyncCore(ids, ct);
+
+    private async Task DeleteRangeAsyncCore(IEnumerable<Guid> ids, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+
+        var list = ids.Distinct().ToList();
+        if (list.Count == 0)
+            return;
+
+        var stubs = list.Select(CreateStubEntity).ToList();
+
+        _db.Set<T>().RemoveRange(stubs);
+        await _db.SaveChangesAsync(ct);
+    }
+
+    private static T CreateStubEntity(Guid id)
+    {
         var entity = Activator.CreateInstance<T>()
             ?? throw new InvalidOperationException($"Cannot create instance of {typeof(T).Name}.");
 
@@ -183,10 +200,6 @@ public sealed class EfGenericAdapter<T> : IEntityAdapter<T> where T : class
             throw new InvalidOperationException($"{typeof(T).Name}.Id must be Guid.");
 
         idProp.SetValue(entity, id);
-
-        set.Attach(entity);
-        set.Remove(entity);
-
-        await _db.SaveChangesAsync(ct);
+        return entity;
     }
 }

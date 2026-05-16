@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using SyncFlow.Core.Abstractions;
@@ -18,6 +19,13 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
     private readonly ConcurrentDictionary<Guid, bool> _appliedBatchIds = new();
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<Guid, bool>> _deliveredByPeer = new(StringComparer.Ordinal);
 
+    private readonly BlockingCollection<ChangeBatch> _writeQueue = new();
+    private readonly CancellationTokenSource _writerCts = new();
+    private readonly Task _writerTask;
+    private readonly TimeSpan _writerFlushInterval = TimeSpan.FromMilliseconds(500); // ← Reduced from 2s
+    private readonly int _writerMaxBatch = 1024;
+
+
     public FileChangeLogStore(string filePath)
     {
         _filePath = filePath;
@@ -28,22 +36,33 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
         LoadBatches();
         LoadCursors();
         LoadDelivered();
+
+        _writerTask = Task.Run(() => WriterLoopAsync(_writerCts.Token));
     }
 
     public async Task SaveBatchAsync(ChangeBatch batch, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(batch);
-
+        var swGate = Stopwatch.StartNew();
         await _gate.WaitAsync(ct);
+        swGate.Stop();
+        Console.WriteLine($"[TIMING] FileChangeLogStore: gate wait took {swGate.ElapsedMilliseconds} ms");
+
         try
         {
             if (_appliedBatchIds.ContainsKey(batch.Id))
                 return;
 
+            var swAdd = Stopwatch.StartNew();
             _batches.Add(batch);
             _appliedBatchIds[batch.Id] = true;
+            swAdd.Stop();
+            Console.WriteLine($"[TIMING] FileChangeLogStore: in-memory add took {swAdd.ElapsedMilliseconds} ms");
 
-            await AppendBatchAsync(batch, ct);
+            var swQueue = Stopwatch.StartNew();
+            _writeQueue.Add(batch, ct);
+            swQueue.Stop();
+            Console.WriteLine($"[TIMING] FileChangeLogStore: enqueue took {swQueue.ElapsedMilliseconds} ms");
         }
         finally { _gate.Release(); }
     }
@@ -194,6 +213,80 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
         }
     }
 
+    private async Task WriterLoopAsync(CancellationToken ct)
+    {
+        var buffer = new List<ChangeBatch>(_writerMaxBatch);
+
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                try
+                {
+                    // block until first item or cancellation
+                    ChangeBatch first;
+                    try
+                    {
+                        first = _writeQueue.Take(ct);
+                    }
+                    catch (OperationCanceledException) { break; }
+
+                    buffer.Add(first);
+
+                    // drain up to max quickly
+                    while (buffer.Count < _writerMaxBatch && _writeQueue.TryTake(out var next))
+                        buffer.Add(next);
+
+                    // also wait a short interval to coalesce more items
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    while (sw.Elapsed < _writerFlushInterval && buffer.Count < _writerMaxBatch)
+                    {
+                        if (_writeQueue.TryTake(out var extra))
+                            buffer.Add(extra);
+                        else
+                            await Task.Delay(50, ct);
+                    }
+
+                    await AppendBatchesAsync(buffer, ct);
+                    buffer.Clear();
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch
+                {
+                    // swallow to keep writer alive; small delay to avoid tight loop
+                    await Task.Delay(200, ct);
+                }
+            }
+        }
+        finally
+        {
+            // flush remaining
+            var remaining = new List<ChangeBatch>();
+            while (_writeQueue.TryTake(out var b))
+                remaining.Add(b);
+
+            if (buffer.Count > 0) remaining.InsertRange(0, buffer);
+            if (remaining.Count > 0)
+            {
+                try { await AppendBatchesAsync(remaining, CancellationToken.None); } catch { /* best-effort */ }
+            }
+        }
+    }
+
+    private async Task AppendBatchesAsync(IReadOnlyCollection<ChangeBatch> batches, CancellationToken ct)
+    {
+        if (batches == null || batches.Count == 0) return;
+
+        var lines = batches
+            .Select(b => JsonSerializer.Serialize(ToWire(b)));
+
+        var payload = string.Join(Environment.NewLine, lines) + Environment.NewLine;
+        await File.AppendAllTextAsync(_filePath, payload, ct);
+    }
+
     private async Task AppendBatchAsync(ChangeBatch batch, CancellationToken ct)
     {
         var wire = ToWire(batch);
@@ -238,6 +331,10 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        // stop writer
+        _writerCts.Cancel();
+        try { await _writerTask.ConfigureAwait(false); } catch { }
+
         await _gate.WaitAsync();
         try
         {
@@ -246,6 +343,8 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
         finally
         {
             _gate.Dispose();
+            _writeQueue.Dispose();
+            _writerCts.Dispose();
         }
     }
 

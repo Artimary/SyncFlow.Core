@@ -1,21 +1,23 @@
+using System.Collections.Concurrent;
 using System.Reflection;
-using System.Text;
 using System.Text.Json;
+using System.Text;
 using System.Text.Json.Nodes;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using SyncFlow.Core.Abstractions;
-using SyncFlow.Core.Models;
 using SyncFlow.Core.ConflictResolution;
+using SyncFlow.Core.Models;
 using SyncFlow.Core.SchemaManagement.Classes;
 using SyncFlow.Core.SchemaManagement.Interfaces;
+using System.Diagnostics;
 
 namespace SyncFlow.Core.Sync;
 
 public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : class
 {
     private readonly IEntityAdapter<T> _adapter;
+    private readonly IBatchEntityAdapter<T>? _batchAdapter;
     private readonly IDynamicEntityMapper _mapper;
     private readonly IChangeLogStore _changeLogStore;
     private readonly IConflictResolver<SyncEntity>? _conflictResolver;
@@ -33,6 +35,7 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
         ISchemaManager? schemaManager = null)
     {
         _adapter = adapter;
+        _batchAdapter = adapter as IBatchEntityAdapter<T>;
         _mapper = mapper;
         _changeLogStore = changeLogStore;
         _conflictResolver = conflictResolver;
@@ -41,23 +44,15 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
         _schemaManager = schemaManager;
     }
 
+    private static readonly ConcurrentDictionary<Type, PropertyInfo?> IdPropertyCache = new();
+
     // public Task<T?> GetByIdAsync(Guid id, CancellationToken ct = default)
     //     => _adapter.GetByIdAsync(id);
 
     public async Task AddAsync(T entity, CancellationToken ct = default)
     {
         var syncEntity = ToSyncEntity(entity, DateTime.UtcNow);
-        var id = GetOrSetId(entity);
-
-        try
-        {
-            await SaveChangeBatchAsync(syncEntity, ct);
-        }
-        catch (Exception ex)
-        {
-            _logger?.LogError(ex, "Failed to log add change for {Id}", id);
-            throw;
-        }
+        await SaveChangeBatchAsync(new[] { syncEntity }, ct);
 
         try
         {
@@ -65,25 +60,50 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
         }
         catch (Exception ex)
         {
-            _logger?.LogError(ex, "Failed to add entity {Id} after successful log write", id);
+            _logger?.LogWarning(ex, "Failed to persist added entity {Id} to DB.", syncEntity.Id);
             throw;
         }
+    }
+
+    public async Task AddRangeAsync(IEnumerable<T> entities, CancellationToken ct = default)
+    {
+        var entityList = entities?.ToList() ?? throw new ArgumentNullException(nameof(entities));
+        if (entityList.Count == 0) return;
+
+        var swTotal = Stopwatch.StartNew();
+        
+        var timestamp = DateTime.UtcNow;
+        var swToSync = Stopwatch.StartNew();
+        var syncEntities = entityList.Select(e => ToSyncEntity(e, timestamp)).ToList();
+        swToSync.Stop();
+        _logger?.LogInformation("[TIMING] ToSyncEntity for {Count} items took {Elapsed} ms", entityList.Count, swToSync.ElapsedMilliseconds);
+
+        var swSaveBatch = Stopwatch.StartNew();
+        await SaveChangeBatchAsync(syncEntities, ct);
+        swSaveBatch.Stop();
+        _logger?.LogInformation("[TIMING] SaveChangeBatchAsync for {Count} changes took {Elapsed} ms", syncEntities.Count, swSaveBatch.ElapsedMilliseconds);
+
+        var swDb = Stopwatch.StartNew();
+        try
+        {
+            if (_batchAdapter is not null)
+                await _batchAdapter.AddRangeAsync(entityList, ct);
+            else
+                foreach (var entity in entityList) await _adapter.AddAsync(entity);
+        }
+        finally
+        {
+            swDb.Stop();
+            _logger?.LogInformation("[TIMING] DB AddRangeAsync (or per-item) for {Count} items took {Elapsed} ms", entityList.Count, swDb.ElapsedMilliseconds);
+        }
+        swTotal.Stop();
+        _logger?.LogInformation("[TIMING] AddRangeAsync TOTAL for {Count} items took {Elapsed} ms", entityList.Count, swTotal.ElapsedMilliseconds);
     }
 
     public async Task UpdateAsync(T entity, CancellationToken ct = default)
     {
         var syncEntity = ToSyncEntity(entity, DateTime.UtcNow);
-        var id = GetOrSetId(entity);
-
-        try
-        {
-            await SaveChangeBatchAsync(syncEntity, ct);
-        }
-        catch (Exception ex)
-        {
-            _logger?.LogError(ex, "Failed to log update change for {Id}", id);
-            throw;
-        }
+        await SaveChangeBatchAsync(new[] { syncEntity }, ct);
 
         try
         {
@@ -91,7 +111,36 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
         }
         catch (Exception ex)
         {
-            _logger?.LogError(ex, "Failed to update entity {Id} after successful log write", id);
+            _logger?.LogWarning(ex, "Failed to persist updated entity {Id} to DB.", syncEntity.Id);
+            throw;
+        }
+    }
+
+    public async Task UpdateRangeAsync(IEnumerable<T> entities, CancellationToken ct = default)
+    {
+        var entityList = entities?.ToList() ?? throw new ArgumentNullException(nameof(entities));
+        if (entityList.Count == 0) return;
+
+        var timestamp = DateTime.UtcNow;
+        var syncEntities = entityList.Select(e => ToSyncEntity(e, timestamp)).ToList();
+
+        await SaveChangeBatchAsync(syncEntities, ct);
+
+        try
+        {
+            if (_batchAdapter is not null)
+            {
+                await _batchAdapter.UpdateRangeAsync(entityList, ct);
+            }
+            else
+            {
+                foreach (var entity in entityList)
+                    await _adapter.UpdateAsync(entity);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to persist update-range batch to DB.");
             throw;
         }
     }
@@ -99,41 +148,81 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
     public async Task DeleteAsync(Guid id, CancellationToken ct = default)
     {
         var existing = await _adapter.GetByIdAsync(id);
-
-        var typeNameForLog = GetPreferredTypeName();
-        var versionForLog = _schemaManager?.GetLatestVersion(typeNameForLog) ?? 1;
+        var timestamp = DateTime.UtcNow;
 
         var syncEntity = existing is not null
-            ? ToSyncEntity(existing, DateTime.UtcNow)
+            ? ToSyncEntity(existing, timestamp)
             : new SyncEntity
             {
                 Id = id,
-                TypeName = typeNameForLog,
-                SchemaVersion = versionForLog,
-                UpdatedAt = DateTime.UtcNow,
+                TypeName = GetPreferredTypeName(),
+                SchemaVersion = _schemaManager?.GetLatestVersion(GetPreferredTypeName()) ?? 1,
+                UpdatedAt = timestamp,
                 IsDeleted = true,
                 PayloadUtf8 = Array.Empty<byte>()
             };
 
-        syncEntity = syncEntity with { IsDeleted = true, UpdatedAt = DateTime.UtcNow };
+        syncEntity = syncEntity with { IsDeleted = true, UpdatedAt = timestamp };
+
+        await SaveChangeBatchAsync(new[] { syncEntity }, ct);
 
         try
         {
-            await SaveChangeBatchAsync(syncEntity, ct);
+            await _adapter.DeleteAsync(id, exists: existing is not null, ct);
         }
         catch (Exception ex)
         {
-            _logger?.LogError(ex, "Failed to log delete change for {Id}", id);
+            _logger?.LogWarning(ex, "Failed to delete entity {Id} from DB.", id);
             throw;
         }
+    }
+
+    public async Task DeleteRangeAsync(IEnumerable<Guid> ids, CancellationToken ct = default)
+    {
+        var idList = ids?.Distinct().ToList() ?? throw new ArgumentNullException(nameof(ids));
+        if (idList.Count == 0) return;
+
+        var timestamp = DateTime.UtcNow;
+        var typeName = GetPreferredTypeName();
+        var latestVersion = _schemaManager?.GetLatestVersion(typeName) ?? 1;
+
+        var syncEntities = new List<SyncEntity>(idList.Count);
+        foreach (var id in idList)
+        {
+            var existing = await _adapter.GetByIdAsync(id);
+
+            var entity = existing is not null
+                ? ToSyncEntity(existing, timestamp)
+                : new SyncEntity
+                {
+                    Id = id,
+                    TypeName = typeName,
+                    SchemaVersion = latestVersion,
+                    UpdatedAt = timestamp,
+                    IsDeleted = true,
+                    PayloadUtf8 = Array.Empty<byte>()
+                };
+
+            syncEntities.Add(entity with { IsDeleted = true, UpdatedAt = timestamp });
+        }
+
+        await SaveChangeBatchAsync(syncEntities, ct);
 
         try
         {
-            await _adapter.DeleteAsync(id);
+            if (_batchAdapter is not null)
+            {
+                await _batchAdapter.DeleteRangeAsync(idList, ct);
+            }
+            else
+            {
+                foreach (var id in idList)
+                    await _adapter.DeleteAsync(id);
+            }
         }
         catch (Exception ex)
         {
-            _logger?.LogError(ex, "Failed to delete entity {Id} after successful log write", id);
+            _logger?.LogWarning(ex, "Failed to persist delete-range batch to DB.");
             throw;
         }
     }
@@ -210,16 +299,19 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
     /// </summary>
     private SyncEntity ToSyncEntity(T model, DateTime updatedAtUtc)
     {
+        var sw = Stopwatch.StartNew();
         var id = GetOrSetId(model);
         var typeName = GetPreferredTypeName();
         var schemaVersion = _schemaManager?.GetLatestVersion(typeName) ?? 1;
-
+        var payloadUtf8 = JsonSerializer.SerializeToUtf8Bytes(model);
+        sw.Stop();
+        _logger?.LogDebug("[TIMING] Serialized {TypeName} id {Id} in {Elapsed} us", typeName, id, sw.ElapsedTicks * 1_000_000L / Stopwatch.Frequency);
         return new SyncEntity
         {
             Id = id,
             TypeName = typeName,
             SchemaVersion = schemaVersion,
-            PayloadUtf8 = JsonSerializer.SerializeToUtf8Bytes(model),
+            PayloadUtf8 = payloadUtf8,
             UpdatedAt = updatedAtUtc,
             IsDeleted = false
         };
@@ -234,7 +326,6 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
         JsonObject payload)
     {
         var keys = BuildMigrationTypeKeys(incomingTypeName, localTypeName);
-
         Exception? lastMissingStep = null;
 
         foreach (var key in keys)
@@ -294,13 +385,12 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
 
     private Guid GetOrSetId(T model)
     {
-        var idProp = typeof(T).GetProperty("Id", BindingFlags.Public | BindingFlags.Instance);
+        var idProp = GetIdProperty();
         if (idProp is null || idProp.PropertyType != typeof(Guid) || !idProp.CanRead || !idProp.CanWrite)
             throw new InvalidOperationException($"{typeof(T).Name} must expose writable Guid Id property.");
 
         var current = (Guid)(idProp.GetValue(model) ?? Guid.Empty);
-        if (current != Guid.Empty)
-            return current;
+        if (current != Guid.Empty) return current;
 
         var newId = Guid.NewGuid();
         idProp.SetValue(model, newId);
@@ -309,52 +399,91 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
 
     private void SetIdIfNeeded(T model, Guid id)
     {
-        var idProp = typeof(T).GetProperty("Id", BindingFlags.Public | BindingFlags.Instance);
+        var idProp = GetIdProperty();
         if (idProp is null || idProp.PropertyType != typeof(Guid) || !idProp.CanWrite) return;
+
         idProp.SetValue(model, id);
     }
 
-    private async Task SaveChangeBatchAsync(SyncEntity entity, CancellationToken ct)
+    private static PropertyInfo? GetIdProperty()
+        => IdPropertyCache.GetOrAdd(
+            typeof(T),
+            static type => type.GetProperty("Id", BindingFlags.Public | BindingFlags.Instance));
+
+    private async Task SaveChangeBatchAsync(IReadOnlyCollection<SyncEntity> changes, CancellationToken ct)
     {
-        var changes = new List<SyncEntity> { entity };
+        var timestamp = changes.Count > 0 ? changes.Max(x => x.UpdatedAt) : DateTime.UtcNow;
+        
+        var swHash = Stopwatch.StartNew();
+        var batchId = BatchIdUtils.ComputeDeterministicBatchId(changes, timestamp);
+        swHash.Stop();
+        _logger?.LogInformation("[TIMING] ComputeDeterministicBatchId for {Count} changes took {Elapsed} ms", changes.Count, swHash.ElapsedMilliseconds);
 
-        var batch = new ChangeBatch
-        {
-            Id = ComputeDeterministicBatchId(changes, entity.UpdatedAt),
-            Timestamp = entity.UpdatedAt == default ? DateTime.UtcNow : entity.UpdatedAt,
-            Changes = changes
-        };
-
+        var batch = new ChangeBatch { Id = batchId, Timestamp = timestamp, Changes = changes.ToList() };
+        
+        var swStore = Stopwatch.StartNew();
         await _changeLogStore.SaveBatchAsync(batch, ct);
+        swStore.Stop();
+        _logger?.LogInformation("[TIMING] _changeLogStore.SaveBatchAsync for {Count} changes took {Elapsed} ms", changes.Count, swStore.ElapsedMilliseconds);
     }
 
-    private static Guid ComputeDeterministicBatchId(
-        IReadOnlyCollection<SyncEntity> changes,
-        DateTime timestamp)
+    public async Task ApplyIncomingBatchAsync(IEnumerable<SyncEntity> incoming, CancellationToken ct = default)
     {
-        if (changes == null || changes.Count == 0) return Guid.Empty;
+        var list = incoming?.ToList() ?? throw new ArgumentNullException(nameof(incoming));
+        if (list.Count == 0)
+            return;
 
-        var canonical = string.Join(
-            "\n",
-            changes
-                .OrderBy(c => c.UpdatedAt)
-                .ThenBy(c => c.Id)
-                .Select(c =>
-                    $"{c.Id}|{c.TypeName}|{c.SchemaVersion}|{c.UpdatedAt.ToUniversalTime().Ticks}|{c.IsDeleted}|{Convert.ToHexString(c.PayloadUtf8)}"));
-
-        var aggregate = $"{timestamp.ToUniversalTime().Ticks}\n{canonical}";
-        var hash = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(aggregate));
-        var bytes = new byte[16];
-        Array.Copy(hash, bytes, 16);
-        return new Guid(bytes);
+        foreach (var entity in list)
+            await ApplyIncomingAsync(entity, ct);
     }
 
-    private string GetPreferredTypeName()
-    {
-        var fullName = typeof(T).FullName;
-        if (!string.IsNullOrWhiteSpace(fullName))
-            return fullName;
+    // public static Guid ComputeDeterministicBatchId(IReadOnlyCollection<SyncEntity> changes, DateTime timestamp)
+    // {
+    //     if (changes == null || changes.Count == 0) return Guid.Empty;
 
-        return typeof(T).Name;
-    }
+    //     var canonical = string.Join(
+    //         "\n",
+    //         changes
+    //             .OrderBy(c => c.UpdatedAt)
+    //             .ThenBy(c => c.Id)
+    //             .Select(c =>
+    //                 $"{c.Id}|{c.TypeName}|{c.SchemaVersion}|{c.UpdatedAt.ToUniversalTime().Ticks}|{c.IsDeleted}|{Convert.ToHexString(c.PayloadUtf8)}"));
+
+    //     var aggregate = $"{timestamp.ToUniversalTime().Ticks}\n{canonical}";
+    //     var data = Encoding.UTF8.GetBytes(aggregate);
+
+    //     ulong h1 = FnV1a64(data);
+    //     ulong h2 = SplitMix64(h1);
+
+    //     var bytes = new byte[16];
+    //     Array.Copy(BitConverter.GetBytes(h1), 0, bytes, 0, 8);
+    //     Array.Copy(BitConverter.GetBytes(h2), 0, bytes, 8, 8);
+
+    //     return new Guid(bytes);
+    // }
+
+    // private static ulong FnV1a64(byte[] data)
+    // {
+    //     const ulong offset = 14695981039346656037UL;
+    //     const ulong prime = 1099511628211UL;
+    //     ulong hash = offset;
+    //     foreach (var b in data)
+    //     {
+    //         hash ^= b;
+    //         hash *= prime;
+    //     }
+    //     return hash;
+    // }
+
+    // // SplitMix64 mixer to derive a second 64-bit value from the first one.
+    // private static ulong SplitMix64(ulong x)
+    // {
+    //     x += 0x9E3779B97F4A7C15UL;
+    //     x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9UL;
+    //     x = (x ^ (x >> 27)) * 0x94D049BB133111EBUL;
+    //     x = x ^ (x >> 31);
+    //     return x;
+    // }
+
+    private string GetPreferredTypeName() => typeof(T).FullName ?? typeof(T).Name;
 }

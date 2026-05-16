@@ -8,6 +8,7 @@ using SyncFlow.Core.Providers;
 using SyncFlow.Core.SchemaManagement.Classes;
 using SyncFlow.Core.SchemaManagement.Interfaces;
 using SyncFlow.Core.Sync;
+using SyncFlow.Core.ReadModel;
 
 namespace SyncFlow.Core;
 
@@ -62,8 +63,12 @@ public static class SyncFlowServiceCollectionExtensions
         });
 
         services.AddScoped(typeof(ISyncCommandRepository<>), typeof(SyncRepository<>));
+        services.AddScoped(typeof(ProjectionCache<>), typeof(ProjectionCache<>));
+
         services.AddScoped(typeof(ISyncReadRepository<>), typeof(SyncReadRepository<>));
-        
+
+        services.AddHostedService<ProjectionSyncWorker>();
+
         // SyncFlow:ConflictResolver = "LWW" (default) | "Dynamic"
         services.AddScoped<IConflictResolver<SyncEntity>>(sp =>
         {
@@ -86,7 +91,8 @@ public static class SyncFlowServiceCollectionExtensions
             var schemaManager = sp.GetService<ISchemaManager>();
             var dynamicMapper = sp.GetService<IDynamicEntityMapper>();
             var logger = sp.GetService<ILogger<SyncEngine>>();
-            return new SyncEngine(log, transport, agentId, sp, schemaManager, dynamicMapper, logger);
+            var exceptionClassifier = sp.GetService<IStorageExceptionClassifier>();
+            return new SyncEngine(log, transport, agentId, sp, schemaManager, dynamicMapper, logger, exceptionClassifier);
         });
 
         services.AddHostedService<P2PBackgroundSyncWorker>();

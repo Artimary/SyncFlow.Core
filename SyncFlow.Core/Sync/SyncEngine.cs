@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using SyncFlow.Core.Abstractions;
 using SyncFlow.Core.Models;
 using SyncFlow.Core.SchemaManagement.Interfaces;
+using System.Collections.Concurrent;
 
 namespace SyncFlow.Core.Sync;
 
@@ -24,6 +25,9 @@ public sealed class SyncEngine
     private readonly int _pullLimit;
     private readonly int _pushRetries;
     private readonly int _pushRetryDelaySeconds;
+    private readonly IStorageExceptionClassifier _exceptionClassifier;
+
+    private static readonly ConcurrentDictionary<string, Type?> TypeCache = new(StringComparer.Ordinal);
 
     public SyncEngine(
         IChangeLogStore log,
@@ -32,7 +36,8 @@ public sealed class SyncEngine
         IServiceProvider serviceProvider,
         ISchemaManager? schemaManager = null,
         IDynamicEntityMapper? dynamicMapper = null,
-        ILogger<SyncEngine>? logger = null)
+        ILogger<SyncEngine>? logger = null,
+        IStorageExceptionClassifier? exceptionClassifier = null)
     {
         _log = log;
         _transport = transport;
@@ -41,6 +46,7 @@ public sealed class SyncEngine
         _dynamicMapper = dynamicMapper;
         _serviceProvider = serviceProvider;
         _logger = logger ?? NullLogger<SyncEngine>.Instance;
+        _exceptionClassifier = exceptionClassifier ?? new DefaultStorageExceptionClassifier();
 
         var configuration = serviceProvider.GetService<IConfiguration>();
         var pullLimitText = configuration?["SyncFlow:PullLimit"];
@@ -280,119 +286,73 @@ public sealed class SyncEngine
         var missingRepoCount = 0;
         var missingMethodCount = 0;
 
-        var handlerCache = new Dictionary<string, (object Repo, MethodInfo ApplyMethod)>(StringComparer.Ordinal);
+        var groupedByType = changeBatch.Changes
+            .Where(e => !string.IsNullOrWhiteSpace(e.TypeName))
+            .GroupBy(e => e.TypeName, StringComparer.Ordinal);
 
-        foreach (var entity in changeBatch.Changes)
+        foreach (var group in groupedByType)
         {
-            if (string.IsNullOrWhiteSpace(entity.TypeName))
-            {
-                var message = $"Missing TypeName for {entity.Id}";
-                _logger.LogWarning("ApplyBatchAsync: {Message}", message);
-                errors.Add(message);
-                continue;
-            }
-
             try
             {
-                if (!handlerCache.TryGetValue(entity.TypeName, out var handler))
+                var entityTypeName = group.Key;
+                var entities = group.ToList();
+
+                var modelType = FindTypeInLoadedAssemblies(entityTypeName) ?? typeof(object);
+                var repo = _serviceProvider.GetService(typeof(ISyncCommandRepository<>).MakeGenericType(modelType));
+
+                if (repo is null)
                 {
-                    var modelType = FindTypeInLoadedAssemblies(entity.TypeName) ?? typeof(object);
-                    var repo = _serviceProvider.GetService(
-                        typeof(ISyncCommandRepository<>).MakeGenericType(modelType));
-
-                    if (repo is null)
-                    {
-                        missingRepoCount++;
-                        var message = $"No repository found for type {entity.TypeName}";
-                        _logger.LogWarning("ApplyBatchAsync: {Message}", message);
-                        errors.Add(message);
-                        continue;
-                    }
-
-                    var applyMethod = repo.GetType().GetMethod(
-                        "ApplyIncomingAsync",
-                        BindingFlags.Public | BindingFlags.Instance);
-
-                    if (applyMethod is null)
-                    {
-                        missingMethodCount++;
-                        var message = $"ApplyIncomingAsync not found on repository for {entity.TypeName}";
-                        _logger.LogWarning("ApplyBatchAsync: {Message}", message);
-                        errors.Add(message);
-                        continue;
-                    }
-
-                    handler = (repo, applyMethod);
-                    handlerCache[entity.TypeName] = handler;
+                    missingRepoCount++;
+                    errors.Add($"No repository found for type {entityTypeName}");
+                    continue;
                 }
 
-                var task = (Task?)handler.ApplyMethod.Invoke(handler.Repo, new object[] { entity, ct });
+                var batchMethod = repo.GetType().GetMethod(
+                    "ApplyIncomingBatchAsync",
+                    BindingFlags.Public | BindingFlags.Instance);
+
+                if (batchMethod is null)
+                {
+                    missingMethodCount++;
+                    errors.Add($"ApplyIncomingBatchAsync not found on repository for {entityTypeName}");
+                    continue;
+                }
+
+                var task = (Task?)batchMethod.Invoke(repo, new object[] { entities, ct });
                 if (task is not null)
                     await task;
 
-                applied++;
+                applied += entities.Count;
+
                 _logger.LogDebug(
-                    "ApplyBatchAsync: applied entity {Id} of type {TypeName}",
-                    entity.Id,
-                    entity.TypeName);
+                    "ApplyBatchAsync: applied {Count} entities of type {TypeName}",
+                    entities.Count,
+                    entityTypeName);
             }
-            catch (TargetInvocationException tie) when (IsDuplicateKeyException(tie.InnerException))
+            catch (TargetInvocationException tie) when (_exceptionClassifier.IsDuplicateKey(tie.InnerException))
             {
                 duplicateKeyCount++;
-                _logger.LogInformation(
-                    "ApplyBatchAsync: duplicate key ignored for {TypeName}:{Id}",
-                    entity.TypeName,
-                    entity.Id);
             }
-            catch (Exception ex) when (IsDuplicateKeyException(ex))
+            catch (Exception ex) when (_exceptionClassifier.IsDuplicateKey(ex))
             {
                 duplicateKeyCount++;
-                _logger.LogInformation(
-                    "ApplyBatchAsync: duplicate key ignored for {TypeName}:{Id}",
-                    entity.TypeName,
-                    entity.Id);
             }
             catch (Exception ex)
             {
-                var message = $"{entity.TypeName}:{entity.Id} - {ex.Message}";
-                _logger.LogWarning(ex, "ApplyBatchAsync: error applying entity {Id} of type {TypeName}", entity.Id, entity.TypeName);
+                var message = $"{group.Key} - {ex.Message}";
+                _logger.LogWarning(ex, "ApplyBatchAsync: error applying batch for type {TypeName}", group.Key);
                 errors.Add(message);
             }
         }
 
         var successful = applied + duplicateKeyCount;
 
-        _logger.LogInformation(
-            "ApplyBatchAsync: BatchId={BatchId} completed. Applied={Applied}/{Total}, DuplicateKeysIgnored={DuplicateKeysIgnored}, Errors={ErrorCount}, MissingRepo={MissingRepo}, MissingMethod={MissingMethod}",
-            changeBatch.Id,
-            successful,
-            changeBatch.Changes.Count,
-            duplicateKeyCount,
-            errors.Count,
-            missingRepoCount,
-            missingMethodCount);
-
         if (successful == 0)
-        {
-            _logger.LogWarning(
-                "ApplyBatchAsync: BatchId={BatchId} had 0 successful changes. Reasons: {Reasons}",
-                changeBatch.Id,
-                string.Join(" | ", errors.Take(10)));
-
             return 0;
-        }
 
         if (successful < changeBatch.Changes.Count || errors.Count > 0)
-        {
-            _logger.LogWarning(
-                "ApplyBatchAsync: BatchId={BatchId} partially applied. Not marking delivered or saving batch. Reasons: {Reasons}",
-                changeBatch.Id,
-                string.Join(" | ", errors.Take(10)));
-
             return successful;
-        }
 
-        _logger.LogInformation("ApplyBatchAsync: saving batch {BatchId} and marking as delivered", changeBatch.Id);
         await _log.SaveBatchAsync(changeBatch, ct);
         await _log.MarkDeliveredAsync(_agentId, changeBatch.Id, ct);
 
@@ -413,35 +373,44 @@ public sealed class SyncEngine
     {
         if (string.IsNullOrWhiteSpace(typeName)) return null;
 
-        try
+        return TypeCache.GetOrAdd(typeName, static tn =>
         {
-            var direct = Type.GetType(typeName, false);
-            if (direct != null) return direct;
-        }
-        catch
-        {
-        }
-
-        foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
-        {
-            Type[] types;
             try
             {
-                types = asm.GetTypes();
+                var direct = Type.GetType(tn, false);
+                if (direct != null) return direct;
             }
-            catch
+            catch { }
+
+            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
             {
-                continue;
+                try
+                {
+                    // fast path: try assembly.GetType
+                    var tFast = asm.GetType(tn, false);
+                    if (tFast != null) return tFast;
+                }
+                catch { /* ignore and continue */ }
+
+                Type[] types;
+                try
+                {
+                    types = asm.GetTypes();
+                }
+                catch
+                {
+                    continue;
+                }
+
+                foreach (var t in types)
+                {
+                    if (t.FullName == tn || t.AssemblyQualifiedName == tn)
+                        return t;
+                }
             }
 
-            foreach (var t in types)
-            {
-                if (t.FullName == typeName || t.AssemblyQualifiedName == typeName)
-                    return t;
-            }
-        }
-
-        return null;
+            return null;
+        });
     }
 
     public async Task SyncWithPeerAsync(Uri peer, CancellationToken ct)
@@ -492,20 +461,9 @@ public sealed class SyncEngine
         }
     }
 
-    private static bool IsDuplicateKeyException(Exception? ex)
+    private sealed class DefaultStorageExceptionClassifier : IStorageExceptionClassifier
     {
-        if (ex == null) return false;
-
-        var typeName = ex.GetType().Name;
-        if (typeName.Equals("PostgresException", StringComparison.OrdinalIgnoreCase))
-            return ex.ToString().IndexOf("23505", StringComparison.OrdinalIgnoreCase) >= 0
-                || ex.Message?.IndexOf("duplicate key", StringComparison.OrdinalIgnoreCase) >= 0;
-
-        if (ex is Microsoft.EntityFrameworkCore.DbUpdateException || ex is System.Data.Common.DbException)
-            return ex.Message?.IndexOf("duplicate key", StringComparison.OrdinalIgnoreCase) >= 0
-                || ex.Message?.IndexOf("unique constraint", StringComparison.OrdinalIgnoreCase) >= 0;
-
-        return IsDuplicateKeyException(ex.InnerException);
+        public bool IsDuplicateKey(Exception? ex) => false;
     }
 }
 
