@@ -8,7 +8,6 @@ using SyncFlow.Core.Providers;
 using SyncFlow.Core.SchemaManagement.Classes;
 using SyncFlow.Core.SchemaManagement.Interfaces;
 using SyncFlow.Core.Sync;
-using SyncFlow.Core.ReadModel;
 
 namespace SyncFlow.Core;
 
@@ -40,7 +39,6 @@ public static class SyncFlowServiceCollectionExtensions
             File.WriteAllText(eventLogPath, "[]");
 
         services.AddSingleton<IChangeLogStore>(_ => new FileChangeLogStore(changeLogPath));
-        services.AddSingleton<IEventStore>(_ => new FileEventStore(eventLogPath));
         services.AddSingleton<IDynamicEntityMapper, DynamicEntityMapper>();
         services.AddSingleton<ISchemaManager, SchemaRegistry>();
         services.AddSingleton<IPeerRegistry>(sp =>
@@ -63,11 +61,9 @@ public static class SyncFlowServiceCollectionExtensions
         });
 
         services.AddScoped(typeof(ISyncCommandRepository<>), typeof(SyncRepository<>));
-        services.AddScoped(typeof(ProjectionCache<>), typeof(ProjectionCache<>));
 
         services.AddScoped(typeof(ISyncReadRepository<>), typeof(SyncReadRepository<>));
 
-        services.AddHostedService<ProjectionSyncWorker>();
 
         // SyncFlow:ConflictResolver = "LWW" (default) | "Dynamic"
         services.AddScoped<IConflictResolver<SyncEntity>>(sp =>

@@ -317,24 +317,24 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
         return result;
     }
 
-    private async Task<int> GetTargetVersionAsync(string typeName, CancellationToken ct)
+    private Task<int> GetTargetVersionAsync(string typeName, CancellationToken ct)
     {
-        if (_schemaManager is null) return 1;
+        if (_schemaManager is null) return Task.FromResult(1);
         var latest = _schemaManager.GetLatestVersion(typeName);
-        return latest ?? 1;
+        return Task.FromResult(latest ?? 1);
     }
 
-    private async Task<(byte[] payload, int schemaVersion)> MigratePayloadIfNeeded(SyncEntity entity, int targetVersion, CancellationToken ct)
+    private Task<(byte[] payload, int schemaVersion)> MigratePayloadIfNeeded(SyncEntity entity, int targetVersion, CancellationToken ct)
     {
         var payload = entity.PayloadUtf8;
         var version = entity.SchemaVersion;
 
         if (version >= targetVersion || _serviceProvider is null)
-            return (payload, version);
+            return Task.FromResult((payload, version));
 
         var migrationManager = _serviceProvider.GetService(typeof(SchemaMigrationManager)) as SchemaMigrationManager;
         if (migrationManager is null)
-            return (payload, version);
+            return Task.FromResult((payload, version));
 
         var jsonObj = JsonNode.Parse(payload) as JsonObject ?? new JsonObject();
         var migrated = UpgradeWithTypeKeyFallback(
@@ -345,10 +345,10 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
             targetVersion,
             jsonObj);
 
-        return (JsonSerializer.SerializeToUtf8Bytes(migrated), targetVersion);
+        return Task.FromResult((JsonSerializer.SerializeToUtf8Bytes(migrated), targetVersion));
     }
 
-    private static JsonObject UpgradeWithTypeKeyFallback(
+    private static Task<JsonObject> UpgradeWithTypeKeyFallback(
         SchemaMigrationManager migrationManager,
         string incomingTypeName,
         string? localTypeName,
@@ -363,7 +363,7 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
         {
             try
             {
-                return migrationManager.Upgrade(key, fromVersion, toVersion, payload);
+                return Task.FromResult(migrationManager.Upgrade(key, fromVersion, toVersion, payload));
             }
             catch (InvalidOperationException ex)
                 when (ex.Message.Contains("Missing migration step", StringComparison.OrdinalIgnoreCase))
