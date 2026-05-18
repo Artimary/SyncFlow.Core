@@ -1,39 +1,46 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
-using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using SyncFlow.Core.Abstractions;
 using SyncFlow.Core.Models;
 
 namespace SyncFlow.Core.Providers;
 
+/// <summary>
+/// File-based change log store with on-disk batch storage and in-memory index.
+/// Each batch is stored as a separate file; only metadata (cursors, delivered flags) kept in RAM.
+/// </summary>
 public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
 {
-    private readonly string _filePath;
+    private readonly string _batchesDir;
     private readonly string _cursorsFilePath;
     private readonly string _deliveredFilePath;
+    private readonly string _indexFilePath;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    private readonly List<ChangeBatch> _batches = new();
+    // In-memory index: small, contains only metadata (no payload)
+    private List<BatchInfo> _batchIndex = new();
     private readonly ConcurrentDictionary<string, SyncCursor> _cursors = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<Guid, bool> _appliedBatchIds = new();
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<Guid, bool>> _deliveredByPeer = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<Guid, bool> _appliedBatchIds = new();
 
     private readonly BlockingCollection<ChangeBatch> _writeQueue = new();
     private readonly CancellationTokenSource _writerCts = new();
     private readonly Task _writerTask;
-    private readonly TimeSpan _writerFlushInterval = TimeSpan.FromMilliseconds(500); // ← Reduced from 2s
-    private readonly int _writerMaxBatch = 1024;
+    private readonly TimeSpan _writerFlushInterval = TimeSpan.FromMilliseconds(500);
+    private readonly int _writerMaxBatch = 64; // fewer items since each is a separate file
 
-
-    public FileChangeLogStore(string filePath)
+    public FileChangeLogStore(string changeLogPath)
     {
-        _filePath = filePath;
-        _cursorsFilePath = filePath + ".cursors.json";
-        _deliveredFilePath = filePath + ".delivered.json";
+        var dir = Path.GetDirectoryName(changeLogPath) ?? ".";
+        _batchesDir = Path.Combine(dir, "batches");
+        _cursorsFilePath = Path.Combine(dir, "batches.cursors.json");
+        _deliveredFilePath = Path.Combine(dir, "batches.delivered.json");
+        _indexFilePath = Path.Combine(dir, "batches.index.json");
 
         EnsureStorageDirectory();
-        LoadBatches();
+        LoadIndex();
         LoadCursors();
         LoadDelivered();
 
@@ -43,48 +50,63 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
     public async Task SaveBatchAsync(ChangeBatch batch, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(batch);
-        var swGate = Stopwatch.StartNew();
-        await _gate.WaitAsync(ct);
-        swGate.Stop();
-        Console.WriteLine($"[TIMING] FileChangeLogStore: gate wait took {swGate.ElapsedMilliseconds} ms");
 
-        try
-        {
-            if (_appliedBatchIds.ContainsKey(batch.Id))
-                return;
+        if (await HasAppliedAsync(batch.Id, ct))
+            return; // Already saved, skip duplicate
 
-            var swAdd = Stopwatch.StartNew();
-            _batches.Add(batch);
-            _appliedBatchIds[batch.Id] = true;
-            swAdd.Stop();
-            Console.WriteLine($"[TIMING] FileChangeLogStore: in-memory add took {swAdd.ElapsedMilliseconds} ms");
-
-            var swQueue = Stopwatch.StartNew();
-            _writeQueue.Add(batch, ct);
-            swQueue.Stop();
-            Console.WriteLine($"[TIMING] FileChangeLogStore: enqueue took {swQueue.ElapsedMilliseconds} ms");
-        }
-        finally { _gate.Release(); }
+        // Queue for background writer
+        _writeQueue.Add(batch, ct);
     }
 
     public async Task<IEnumerable<ChangeBatch>> GetChangesSinceAsync(string remoteAgentId, DateTime since, CancellationToken ct = default)
-{
-    var peerKey = NormalizeKey(remoteAgentId);
+        => await GetChangesSinceAsync(remoteAgentId, since, int.MaxValue, ct);
 
-    await _gate.WaitAsync(ct);
-    try
+    public async Task<IEnumerable<ChangeBatch>> GetChangesSinceAsync(string remoteAgentId, DateTime since, int maxChanges, CancellationToken ct = default)
     {
-        var peerDelivered = _deliveredByPeer.TryGetValue(peerKey, out var delivered)
-            ? delivered
-            : new ConcurrentDictionary<Guid, bool>();
+        var peerKey = NormalizeKey(remoteAgentId);
 
-        return _batches
-            .Where(b => b.Timestamp > since && !peerDelivered.ContainsKey(b.Id))
-            .OrderBy(b => b.Timestamp)
-            .ToList();
+        await _gate.WaitAsync(ct);
+        try
+        {
+            var delivered = _deliveredByPeer.TryGetValue(peerKey, out var d)
+                ? d
+                : new ConcurrentDictionary<Guid, bool>();
+
+            // Find batch infos matching criteria
+            var batchesToSend = _batchIndex
+                .Where(b => b.Timestamp > since && !delivered.ContainsKey(b.Id))
+                .OrderBy(b => b.Timestamp)
+                .ToList();
+
+            if (batchesToSend.Count == 0)
+                return Enumerable.Empty<ChangeBatch>();
+
+            var result = new List<ChangeBatch>();
+            var changeCount = 0;
+
+            foreach (var info in batchesToSend)
+            {
+                ct.ThrowIfCancellationRequested();
+
+                // Load batch from disk (on-demand)
+                var batch = await LoadBatchFromDiskAsync(info, ct); // ← добавить await
+                if (batch == null)
+                    continue;
+
+                result.Add(batch);
+                changeCount += batch.Changes.Count;
+
+                if (changeCount >= maxChanges)
+                    break;
+            }
+
+            return result;
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
-    finally { _gate.Release(); }
-}
 
     public Task<SyncCursor?> GetCursorAsync(string remoteAgentId, CancellationToken ct = default)
     {
@@ -102,7 +124,10 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
             _cursors[peerKey] = cursor;
             await SaveCursorsToFileAsync(ct);
         }
-        finally { _gate.Release(); }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     public Task<bool> HasAppliedAsync(Guid batchId, CancellationToken ct = default)
@@ -119,54 +144,73 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
             peerDelivered[batchId] = true;
             await SaveDeliveredToFileAsync(ct);
         }
-        finally { _gate.Release(); }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
-    private void LoadBatches()
+    public async Task<int> CleanupOlderThanAsync(DateTime olderThan, CancellationToken ct = default)
     {
-        if (!File.Exists(_filePath))
+        await _gate.WaitAsync(ct);
+        try
+        {
+            var toDelete = _batchIndex.Where(b => b.Timestamp < olderThan).ToList();
+            int deleted = 0;
+
+            foreach (var info in toDelete)
+            {
+                var filePath = Path.Combine(_batchesDir, info.FileName);
+                try
+                {
+                    if (File.Exists(filePath))
+                    {
+                        File.Delete(filePath);
+                        deleted++;
+                    }
+                }
+                catch { /* ignore */ }
+            }
+
+            _batchIndex.RemoveAll(b => b.Timestamp < olderThan);
+            await SaveIndexAsync(ct);
+
+            return deleted;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    // ===== Private =====
+
+    private void EnsureStorageDirectory()
+    {
+        Directory.CreateDirectory(_batchesDir);
+    }
+
+    private void LoadIndex()
+    {
+        if (!File.Exists(_indexFilePath))
             return;
 
-        var lines = File.ReadAllLines(_filePath);
-        foreach (var line in lines)
+        try
         {
-            if (string.IsNullOrWhiteSpace(line))
-                continue;
+            var json = File.ReadAllText(_indexFilePath);
+            _batchIndex = JsonSerializer.Deserialize<List<BatchInfo>>(json) ?? new();
 
-            try
-            {
-                // ✅ Сначала пытаемся новый формат (ChangeBatchWire)
-                var wire = JsonSerializer.Deserialize<ChangeBatchWire>(line);
-                if (wire != null)
-                {
-                    var batch = ToInternal(wire);
-                    _batches.Add(batch);
-                    _appliedBatchIds[batch.Id] = true;
-                    continue;
-                }
-            }
-            catch (JsonException)
-            {
-                // Если новый формат не подошёл, пытаемся старый
-            }
-
-            try
-            {
-                // ✅ Пытаемся старый формат (для совместимости)
-                var oldBatch = JsonSerializer.Deserialize<OldChangeBatchFormat>(line);
-                if (oldBatch != null)
-                {
-                    var batch = MigrateFromOldFormat(oldBatch);
-                    _batches.Add(batch);
-                    _appliedBatchIds[batch.Id] = true;
-                }
-            }
-            catch (JsonException ex)
-            {
-                // Логируем, но не падаем
-                System.Diagnostics.Debug.WriteLine($"Failed to deserialize batch line: {ex.Message}");
-            }
+            // Rebuild applied IDs from index
+            foreach (var info in _batchIndex)
+                _appliedBatchIds[info.Id] = true;
         }
+        catch { /* corrupted index, start fresh */ }
+    }
+
+    private async Task SaveIndexAsync(CancellationToken ct)
+    {
+        var json = JsonSerializer.Serialize(_batchIndex);
+        await File.WriteAllTextAsync(_indexFilePath, json, ct);
     }
 
     private void LoadCursors()
@@ -174,18 +218,21 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
         if (!File.Exists(_cursorsFilePath))
             return;
 
-        var json = File.ReadAllText(_cursorsFilePath);
+        try
+        {
+            var json = File.ReadAllText(_cursorsFilePath);
+            var cursors = JsonSerializer.Deserialize<Dictionary<string, SyncCursor>>(json);
+            if (cursors is not null)
+                foreach (var kv in cursors)
+                    _cursors[kv.Key] = kv.Value;
+        }
+        catch { /* ignore */ }
+    }
 
-        if (string.IsNullOrWhiteSpace(json))
-            return;
-
-        var cursors = JsonSerializer.Deserialize<Dictionary<string, SyncCursor>>(json);
-
-        if (cursors is null)
-            return;
-
-        foreach (var kv in cursors)
-            _cursors[kv.Key] = kv.Value;
+    private async Task SaveCursorsToFileAsync(CancellationToken ct)
+    {
+        var json = JsonSerializer.Serialize(_cursors.ToDictionary(x => x.Key, x => x.Value));
+        await File.WriteAllTextAsync(_cursorsFilePath, json, ct);
     }
 
     private void LoadDelivered()
@@ -193,24 +240,44 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
         if (!File.Exists(_deliveredFilePath))
             return;
 
-        var json = File.ReadAllText(_deliveredFilePath);
-
-        if (string.IsNullOrWhiteSpace(json))
-            return;
-
-        var delivered = JsonSerializer.Deserialize<Dictionary<string, Dictionary<Guid, bool>>>(json);
-
-        if (delivered is null)
-            return;
-
-        foreach (var peerKv in delivered)
+        try
         {
-            var peerDict = new ConcurrentDictionary<Guid, bool>();
-            foreach (var batchKv in peerKv.Value)
-                peerDict[batchKv.Key] = batchKv.Value;
-
-            _deliveredByPeer[peerKv.Key] = peerDict;
+            var json = File.ReadAllText(_deliveredFilePath);
+            var delivered = JsonSerializer.Deserialize<Dictionary<string, Dictionary<Guid, bool>>>(json);
+            if (delivered is not null)
+                foreach (var peerKv in delivered)
+                {
+                    var peerDict = new ConcurrentDictionary<Guid, bool>();
+                    foreach (var batchKv in peerKv.Value)
+                        peerDict[batchKv.Key] = batchKv.Value;
+                    _deliveredByPeer[peerKv.Key] = peerDict;
+                }
         }
+        catch { /* ignore */ }
+    }
+
+    private async Task SaveDeliveredToFileAsync(CancellationToken ct)
+    {
+        var dict = _deliveredByPeer.ToDictionary(
+            x => x.Key,
+            x => x.Value.ToDictionary(kv => kv.Key, kv => kv.Value));
+        var json = JsonSerializer.Serialize(dict);
+        await File.WriteAllTextAsync(_deliveredFilePath, json, ct);
+    }
+
+    private async Task<ChangeBatch?> LoadBatchFromDiskAsync(BatchInfo info, CancellationToken ct)
+    {
+        var filePath = Path.Combine(_batchesDir, info.FileName);
+        if (!File.Exists(filePath))
+            return null;
+
+        try
+        {
+            var json = await File.ReadAllTextAsync(filePath, ct);
+            var wire = JsonSerializer.Deserialize<ChangeBatchWire>(json);
+            return wire is not null ? ToInternal(wire) : null;
+        }
+        catch { return null; }
     }
 
     private async Task WriterLoopAsync(CancellationToken ct)
@@ -223,7 +290,6 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
             {
                 try
                 {
-                    // block until first item or cancellation
                     ChangeBatch first;
                     try
                     {
@@ -233,12 +299,10 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
 
                     buffer.Add(first);
 
-                    // drain up to max quickly
                     while (buffer.Count < _writerMaxBatch && _writeQueue.TryTake(out var next))
                         buffer.Add(next);
 
-                    // also wait a short interval to coalesce more items
-                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    var sw = Stopwatch.StartNew();
                     while (sw.Elapsed < _writerFlushInterval && buffer.Count < _writerMaxBatch)
                     {
                         if (_writeQueue.TryTake(out var extra))
@@ -247,7 +311,7 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
                             await Task.Delay(50, ct);
                     }
 
-                    await AppendBatchesAsync(buffer, ct);
+                    await WriteBatchesAsync(buffer, ct);
                     buffer.Clear();
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -256,126 +320,62 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
                 }
                 catch
                 {
-                    // swallow to keep writer alive; small delay to avoid tight loop
                     await Task.Delay(200, ct);
                 }
             }
         }
         finally
         {
-            // flush remaining
             var remaining = new List<ChangeBatch>();
             while (_writeQueue.TryTake(out var b))
                 remaining.Add(b);
-
-            if (buffer.Count > 0) remaining.InsertRange(0, buffer);
+            if (buffer.Count > 0)
+                remaining.InsertRange(0, buffer);
             if (remaining.Count > 0)
             {
-                try { await AppendBatchesAsync(remaining, CancellationToken.None); } catch { /* best-effort */ }
+                try { await WriteBatchesAsync(remaining, CancellationToken.None); } catch { }
             }
         }
     }
 
-    private async Task AppendBatchesAsync(IReadOnlyCollection<ChangeBatch> batches, CancellationToken ct)
+    private async Task WriteBatchesAsync(IReadOnlyCollection<ChangeBatch> batches, CancellationToken ct)
     {
-        if (batches == null || batches.Count == 0) return;
+        if (batches.Count == 0) return;
 
-        var lines = batches
-            .Select(b => JsonSerializer.Serialize(ToWire(b)));
+        var newIndexEntries = new List<BatchInfo>();
 
-        var payload = string.Join(Environment.NewLine, lines) + Environment.NewLine;
-        await File.AppendAllTextAsync(_filePath, payload, ct);
-    }
+        foreach (var batch in batches)
+        {
+            var fileName = $"{batch.Id:N}.json";
+            var filePath = Path.Combine(_batchesDir, fileName);
+            var wire = ToWire(batch);
+            var json = JsonSerializer.Serialize(wire);
 
-    private async Task AppendBatchAsync(ChangeBatch batch, CancellationToken ct)
-    {
-        var wire = ToWire(batch);
-        var line = JsonSerializer.Serialize(wire);
-        await File.AppendAllTextAsync(_filePath, line + Environment.NewLine, ct);
-    }
+            await File.WriteAllTextAsync(filePath, json, ct);
 
-    public async Task<IEnumerable<ChangeBatch>> GetChangesSinceAsync(string remoteAgentId, DateTime since, int maxChanges, CancellationToken ct = default)
-    {
-        var peerKey = NormalizeKey(remoteAgentId);
+            newIndexEntries.Add(new BatchInfo
+            {
+                Id = batch.Id,
+                Timestamp = batch.Timestamp,
+                FileName = fileName,
+                ChangesCount = batch.Changes.Count
+            });
 
+            _appliedBatchIds[batch.Id] = true;
+        }
+
+        // Update in-memory index
         await _gate.WaitAsync(ct);
         try
         {
-            var peerDelivered = _deliveredByPeer.TryGetValue(peerKey, out var delivered)
-                ? delivered
-                : new ConcurrentDictionary<Guid, bool>();
-
-            var result = new List<ChangeBatch>();
-            var remaining = maxChanges;
-
-            foreach (var batch in _batches.Where(b => b.Timestamp > since && !peerDelivered.ContainsKey(b.Id)).OrderBy(b => b.Timestamp))
-            {
-                result.Add(batch);
-                remaining -= batch.Changes.Count;
-                if (remaining <= 0)
-                    break;
-            }
-
-            return result;
-        }
-        finally { _gate.Release(); }
-    }
-
-    private void RewriteAsNdjson(IEnumerable<ChangeBatch> batches)
-    {
-        var lines = batches
-            .Select(b => JsonSerializer.Serialize(ToWire(b)))
-            .ToList();
-
-        File.WriteAllLines(_filePath, lines);
-    }
-
-    private async Task SaveCursorsToFileAsync(CancellationToken ct)
-    {
-        var json = JsonSerializer.Serialize(_cursors.ToDictionary(x => x.Key, x => x.Value));
-        await File.WriteAllTextAsync(_cursorsFilePath, json, ct);
-    }
-
-    private async Task SaveDeliveredToFileAsync(CancellationToken ct)
-    {
-        var dict = _deliveredByPeer.ToDictionary(
-            x => x.Key,
-            x => (Dictionary<Guid, bool>)x.Value.ToDictionary(kv => kv.Key, kv => kv.Value));
-
-        var json = JsonSerializer.Serialize(dict);
-        await File.WriteAllTextAsync(_deliveredFilePath, json, ct);
-    }
-
-    private void EnsureStorageDirectory()
-    {
-        var directory = Path.GetDirectoryName(_filePath);
-        if (!string.IsNullOrWhiteSpace(directory))
-            Directory.CreateDirectory(directory);
-    }
-
-    private static string NormalizeKey(string remoteAgentId)
-        => string.IsNullOrWhiteSpace(remoteAgentId) ? string.Empty : remoteAgentId.Trim();
-
-    public async ValueTask DisposeAsync()
-    {
-        // stop writer
-        _writerCts.Cancel();
-        try { await _writerTask.ConfigureAwait(false); } catch { }
-
-        await _gate.WaitAsync();
-        try
-        {
-            RewriteAsNdjson(_batches);
+            _batchIndex.AddRange(newIndexEntries);
+            await SaveIndexAsync(ct);
         }
         finally
         {
-            _gate.Dispose();
-            _writeQueue.Dispose();
-            _writerCts.Dispose();
+            _gate.Release();
         }
     }
-
-    // ===== Wire format conversion =====
 
     private static ChangeBatchWire ToWire(ChangeBatch batch) => new()
     {
@@ -407,54 +407,28 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
         }).ToList()
     };
 
-    // ===== Migration from old format =====
+    private static string NormalizeKey(string remoteAgentId)
+        => string.IsNullOrWhiteSpace(remoteAgentId) ? string.Empty : remoteAgentId.Trim();
 
-    /// <summary>
-    /// Преобразует старый формат в новый.
-    /// Старый формат имел Payload как string в OldSyncEntity.
-    /// </summary>
-    private static ChangeBatch MigrateFromOldFormat(OldChangeBatchFormat oldBatch)
+    public async ValueTask DisposeAsync()
     {
-        var newChanges = oldBatch.Changes.Select(oldEntity => new SyncEntity
-        {
-            Id = oldEntity.Id,
-            TypeName = oldEntity.TypeName,
-            SchemaVersion = oldEntity.SchemaVersion,
-            PayloadUtf8 = System.Text.Encoding.UTF8.GetBytes(oldEntity.Payload ?? "{}"),
-            UpdatedAt = oldEntity.UpdatedAt,
-            IsDeleted = oldEntity.IsDeleted
-        }).ToList();
+        _writerCts.Cancel();
+        try { await _writerTask.ConfigureAwait(false); } catch { }
 
-        return new ChangeBatch
-        {
-            Id = oldBatch.Id,
-            Timestamp = oldBatch.Timestamp,
-            Changes = newChanges
-        };
+        _gate.Dispose();
+        _writeQueue.Dispose();
+        _writerCts.Dispose();
     }
+}
 
-    // ===== Old format for migration =====
-
-    /// <summary>
-    /// Старый формат сущности для совместимости при загрузке.
-    /// </summary>
-    private sealed class OldSyncEntity
-    {
-        public Guid Id { get; set; }
-        public string TypeName { get; set; } = string.Empty;
-        public int SchemaVersion { get; set; } = 1;
-        public string Payload { get; set; } = "{}"; // ← Было строкой
-        public DateTime UpdatedAt { get; set; }
-        public bool IsDeleted { get; set; }
-    }
-
-    /// <summary>
-    /// Старый формат батча для совместимости при загрузке.
-    /// </summary>
-    private sealed class OldChangeBatchFormat
-    {
-        public Guid Id { get; set; } = Guid.NewGuid();
-        public DateTime Timestamp { get; set; } = DateTime.UtcNow;
-        public List<OldSyncEntity> Changes { get; set; } = new();
-    }
+/// <summary>
+/// Lightweight batch metadata (no payload).
+/// </summary>
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+public sealed class BatchInfo
+{
+    public Guid Id { get; set; }
+    public DateTime Timestamp { get; set; }
+    public string FileName { get; set; } = string.Empty;
+    public int ChangesCount { get; set; }
 }

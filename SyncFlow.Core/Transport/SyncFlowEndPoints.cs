@@ -29,24 +29,28 @@ public static class SyncFlowEndpoints
             var timeFilter = since ?? DateTime.MinValue;
             var safeLimit = limit <= 0 ? 100 : Math.Min(limit, 10000);
 
-            var rawBatches = await changeLogStore.GetChangesSinceAsync(agentId, timeFilter);
+            // Ask changeLogStore to return at most 'safeLimit' changes (it will load only needed batches)
+            var rawBatches = await changeLogStore.GetChangesSinceAsync(agentId, timeFilter, safeLimit);
 
-            var selectedChanges = rawBatches
-                .SelectMany(b => b.Changes)
-                .OrderBy(c => c.UpdatedAt)
-                .ThenBy(c => c.Id)
-                .Take(safeLimit)
-                .ToList();
+            var selectedChanges = new List<SyncEntity>();
+            foreach (var batch in (rawBatches ?? Enumerable.Empty<ChangeBatch>()).OrderBy(b => b.Timestamp))
+            {
+                // iterate changes in deterministic order and accumulate until limit reached
+                foreach (var change in batch.Changes.OrderBy(c => c.UpdatedAt).ThenBy(c => c.Id))
+                {
+                    selectedChanges.Add(change);
+                    if (selectedChanges.Count >= safeLimit) break;
+                }
+                if (selectedChanges.Count >= safeLimit) break;
+            }
 
-            var nextSince = selectedChanges.Count > 0 ? selectedChanges[^1] : null;
-
+            var lastChange = selectedChanges.Count > 0 ? selectedChanges[^1] : null;
             httpContext.Response.Headers[NextSinceHeaderName] =
-                (nextSince?.UpdatedAt ?? timeFilter).ToString("O");
-
+                (lastChange?.UpdatedAt ?? timeFilter).ToString("O");
             httpContext.Response.Headers[NextOperationIdHeaderName] =
-                nextSince?.Id.ToString() ?? string.Empty;
+                lastChange?.Id.ToString() ?? string.Empty;
 
-            var responseTimestamp = nextSince?.UpdatedAt ?? DateTime.UtcNow;
+            var responseTimestamp = lastChange?.UpdatedAt ?? DateTime.UtcNow;
 
             var response = new ChangeBatchWire
             {

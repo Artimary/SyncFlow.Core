@@ -287,20 +287,26 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
     private async Task<Dictionary<Guid, T>> GetExistingEntitiesByIdsAsync(IEnumerable<Guid> ids, CancellationToken ct)
     {
         var result = new Dictionary<Guid, T>();
-        if (_adapter is IEntityAdapter<T> adapter)
+        var idList = ids.Distinct().ToList();
+        
+        if (idList.Count == 0)
+            return result;
+
+        try
         {
-            // Используем новый метод GetByIdsAsync (должен быть добавлен в интерфейс)
-            var existing = await adapter.GetByIdsAsync(ids, ct);
+            // Try batch read if available
+            var existing = await _adapter.GetByIdsAsync(idList, ct);
             foreach (var entity in existing)
             {
                 var id = GetIdFromEntity(entity);
-                result[id] = entity;
+                if (id != Guid.Empty)
+                    result[id] = entity;
             }
         }
-        else
+        catch
         {
-            // Fallback – по одному (медленно, но поддерживается)
-            foreach (var id in ids)
+            // Fallback – read one by one
+            foreach (var id in idList)
             {
                 var entity = await _adapter.GetByIdAsync(id);
                 if (entity is not null)
@@ -408,8 +414,8 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
         var payloadUtf8 = JsonSerializer.SerializeToUtf8Bytes(model);
         sw.Stop();
 
-        _logger?.LogDebug("[TIMING] Serialized {TypeName} id {Id} in {Elapsed} us",
-            typeName, id, sw.ElapsedTicks * 1_000_000L / Stopwatch.Frequency);
+        _logger?.LogDebug("[TIMING] Serialized {TypeName} id {Id} in {ElapsedMs} ms",
+            typeName, id, sw.Elapsed.TotalMilliseconds);
 
         return new SyncEntity
         {
@@ -465,11 +471,16 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
 
     private string GetPreferredTypeName() => typeof(T).FullName ?? typeof(T).Name;
 
-    // Для обратной совместимости оставляем ApplyIncomingAsync, но он уже не используется в новом методе
-    public async Task ApplyIncomingAsync(SyncEntity incoming, CancellationToken ct = default)
+    /// <summary>
+    /// Deprecated: Use ApplyIncomingBatchAsync for better performance.
+    /// </summary>
+    [Obsolete("Use ApplyIncomingBatchAsync instead")]
+    public Task ApplyIncomingAsync(SyncEntity incoming, CancellationToken ct = default)
     {
-        // Реализация остаётся прежней (для одиночных входящих)
-        // ... (код не изменён) ...
-        throw new NotImplementedException("Use ApplyIncomingBatchAsync for better performance.");
+        if (incoming == null)
+            throw new ArgumentNullException(nameof(incoming));
+
+        // Wrap single entity in batch
+        return ApplyIncomingBatchAsync(new[] { incoming }, ct);
     }
 }

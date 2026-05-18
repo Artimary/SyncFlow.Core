@@ -218,11 +218,11 @@ public sealed class EfGenericAdapter<T> : IEntityAdapter<T>, IBatchEntityAdapter
 
     public async Task<IEnumerable<T>> GetByIdsAsync(IEnumerable<Guid> ids, CancellationToken ct = default)
     {
-        var idList = ids?.Distinct().ToList() ?? new List<Guid>();
-        if (idList.Count == 0) return Array.Empty<T>();
+        var idList = ids.Distinct().ToList();
+        if (idList.Count == 0)
+            return Enumerable.Empty<T>();
 
         return await _db.Set<T>()
-            .AsNoTracking()
             .Where(e => idList.Contains(EF.Property<Guid>(e, "Id")))
             .ToListAsync(ct);
     }
