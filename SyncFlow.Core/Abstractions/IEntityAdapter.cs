@@ -21,5 +21,5 @@ public interface IEntityAdapter<T>
     Task UpsertAsync(T entity, bool exists, CancellationToken ct = default);
 
     Task<long> GetLastVersionAsync(Guid id);
-
+    Task<long> GetVersionAsync(Guid id, CancellationToken ct = default);
 }

@@ -51,6 +51,9 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
     public async Task AddAsync(T entity, CancellationToken ct = default)
     {
         var syncEntity = ToSyncEntity(entity, DateTime.UtcNow);
+
+        syncEntity = syncEntity with { Version = 1 };
+
         await SaveChangeBatchAsync(new[] { syncEntity }, ct);
 
         try
@@ -90,7 +93,24 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
 
     public async Task UpdateAsync(T entity, CancellationToken ct = default)
     {
+        var timestamp = DateTime.UtcNow;
+
+        // determine new version = current + 1 (best-effort)
+        var id = GetIdFromEntity(entity);
+        long newVersion = 1;
+        try
+        {
+            var current = await _adapter.GetLastVersionAsync(id);
+            newVersion = current + 1;
+        }
+        catch
+        {
+            newVersion = 1;
+        }
+
+
         var syncEntity = ToSyncEntity(entity, DateTime.UtcNow);
+        syncEntity = syncEntity with { Version = newVersion };
         await SaveChangeBatchAsync(new[] { syncEntity }, ct);
 
         try
@@ -133,6 +153,17 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
         var existing = await _adapter.GetByIdAsync(id);
         var timestamp = DateTime.UtcNow;
 
+        long newVersion = 1;
+        try
+        {
+            var current = await _adapter.GetLastVersionAsync(id);
+            newVersion = current + 1;
+        }
+        catch
+        {
+            newVersion = 1;
+        }
+
         var syncEntity = existing is not null
             ? ToSyncEntity(existing, timestamp)
             : new SyncEntity
@@ -142,7 +173,8 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
                 SchemaVersion = _schemaManager?.GetLatestVersion(GetPreferredTypeName()) ?? 1,
                 UpdatedAt = timestamp,
                 IsDeleted = true,
-                PayloadUtf8 = Array.Empty<byte>()
+                PayloadUtf8 = Array.Empty<byte>(),
+                Version = newVersion
             };
 
         syncEntity = syncEntity with { IsDeleted = true, UpdatedAt = timestamp };
@@ -172,6 +204,16 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
         var syncEntities = new List<SyncEntity>(idList.Count);
         foreach (var id in idList)
         {
+            long newVersion = 1;
+            try
+            {
+                var current = await _adapter.GetLastVersionAsync(id);
+                newVersion = current + 1;
+            }
+            catch
+            {
+                newVersion = 1;
+            }
             var existing = await _adapter.GetByIdAsync(id);
             var entity = existing is not null
                 ? ToSyncEntity(existing, timestamp)
@@ -182,7 +224,8 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
                     SchemaVersion = latestVersion,
                     UpdatedAt = timestamp,
                     IsDeleted = true,
-                    PayloadUtf8 = Array.Empty<byte>()
+                    PayloadUtf8 = Array.Empty<byte>(),
+                    Version = newVersion
                 };
 
             syncEntities.Add(entity with { IsDeleted = true, UpdatedAt = timestamp });

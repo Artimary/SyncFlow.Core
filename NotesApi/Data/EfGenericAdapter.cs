@@ -201,6 +201,9 @@ public sealed class EfGenericAdapter<T> : IEntityAdapter<T>, IBatchEntityAdapter
         await _db.SaveChangesAsync(ct);
     }
 
+    public Task<long> GetVersionAsync(Guid id, CancellationToken ct = default)
+        => GetLastVersionAsync(id, ct);
+
     private static T CreateStubEntity(Guid id)
     {
         var entity = Activator.CreateInstance<T>()

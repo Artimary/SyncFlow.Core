@@ -55,7 +55,18 @@ public sealed class DynamicConflictResolver
     }
 
     private SyncEntity ChooseWinner(SyncEntity local, SyncEntity incoming)
-        => incoming.UpdatedAt >= local.UpdatedAt ? incoming : local;
+    {
+        // 1) Prefer higher monotonic Version
+        if (incoming.Version > local.Version) return incoming;
+        if (incoming.Version < local.Version) return local;
+
+        // 2) If versions equal, prefer newer UpdatedAt
+        if (incoming.UpdatedAt > local.UpdatedAt) return incoming;
+        if (incoming.UpdatedAt < local.UpdatedAt) return local;
+
+        // 3) Fully equal — deterministic choice (prefer incoming)
+        return incoming;
+    }
 
     private JsonObject UpgradePayload(SyncEntity entity, int targetVersion, string side)
     {

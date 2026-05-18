@@ -7,18 +7,18 @@ public class LWWConflictResolver<T> : IConflictResolver<T> where T : SyncEntity
 {
     public T Resolve(T? local, T incoming)
     {
-        // Если локальной версии нет, входящая побеждает (новая запись)
         if (local is null)
             return incoming;
 
-        // Last Write Wins
-        if (incoming.UpdatedAt > local.UpdatedAt)
-            return incoming;
+        // 1) Compare monotonic Version (higher wins)
+        if (incoming.Version > local.Version) return incoming;
+        if (incoming.Version < local.Version) return local;
 
-        if (incoming.UpdatedAt < local.UpdatedAt)
-            return local;
+        // 2) If versions equal, fall back to UpdatedAt (newer wins)
+        if (incoming.UpdatedAt > local.UpdatedAt) return incoming;
+        if (incoming.UpdatedAt < local.UpdatedAt) return local;
 
-        // При равных timestamp — детерминированно выбираем входящую
+        // 3) Fully equal — deterministic choice (prefer incoming)
         return incoming;
     }
 }

@@ -11,4 +11,6 @@ public record SyncEntity
 
     public DateTime UpdatedAt { get; init; }
     public bool IsDeleted { get; init; }
+
+    public long Version { get; init; } = 0;
 }

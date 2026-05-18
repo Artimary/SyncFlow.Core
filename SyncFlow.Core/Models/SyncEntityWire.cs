@@ -8,4 +8,5 @@ public sealed record SyncEntityWire
     public string Payload { get; init; } = "{}";
     public DateTime UpdatedAt { get; init; }
     public bool IsDeleted { get; init; }
+    public long Version { get; init; } = 0;
 }
