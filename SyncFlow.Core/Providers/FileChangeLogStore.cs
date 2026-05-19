@@ -150,6 +150,40 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
         }
     }
 
+    public async Task<SyncEntity?> GetLastDeletedStateAsync(Guid entityId, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            // Ищем самый поздний батч и внутри него — последнюю удалённую версию сущности
+            foreach (var info in _batchIndex
+                         .OrderByDescending(b => b.Timestamp)
+                         .ThenByDescending(b => b.Id))
+            {
+                ct.ThrowIfCancellationRequested();
+
+                var batch = await LoadBatchFromDiskAsync(info, ct);
+                if (batch is null || batch.Changes.Count == 0)
+                    continue;
+
+                var deletedState = batch.Changes
+                    .Where(x => x.Id == entityId && x.IsDeleted)
+                    .OrderByDescending(x => x.UpdatedAt)
+                    .ThenByDescending(x => x.Version)
+                    .FirstOrDefault();
+
+                if (deletedState is not null)
+                    return deletedState;
+            }
+
+            return null;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public async Task<int> CleanupOlderThanAsync(DateTime olderThan, CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct);

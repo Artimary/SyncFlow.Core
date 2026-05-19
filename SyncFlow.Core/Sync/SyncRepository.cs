@@ -421,6 +421,49 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
         return result;
     }
 
+    public async Task RestoreAsync(Guid id, CancellationToken ct = default)
+    {
+        var deletedState = await _changeLogStore.GetLastDeletedStateAsync(id, ct);
+        if (deletedState is null)
+            throw new InvalidOperationException($"Deleted state for entity {id} was not found.");
+
+        var timestamp = DateTime.UtcNow;
+
+        long newVersion;
+        try
+        {
+            newVersion = (await _adapter.GetLastVersionAsync(id)) + 1;
+        }
+        catch
+        {
+            newVersion = deletedState.Version > 0 ? deletedState.Version + 1 : 1;
+        }
+
+        var restoredEntity = deletedState with
+        {
+            IsDeleted = false,
+            UpdatedAt = timestamp,
+            Version = newVersion
+        };
+
+        await SaveChangeBatchAsync(new[] { restoredEntity }, ct);
+
+        var model = JsonSerializer.Deserialize<T>(restoredEntity.PayloadUtf8)
+            ?? throw new InvalidOperationException($"Failed to deserialize restored entity {id}.");
+
+        SetIdIfNeeded(model, id);
+
+        try
+        {
+            await _adapter.UpsertAsync(model, exists: false, ct);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to restore entity {Id} to DB.", id);
+            throw;
+        }
+    }
+
     private Task<int> GetTargetVersionAsync(string typeName, CancellationToken ct)
     {
         if (_schemaManager is null) return Task.FromResult(1);

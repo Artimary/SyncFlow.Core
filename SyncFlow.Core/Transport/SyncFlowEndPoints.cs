@@ -254,6 +254,75 @@ public static class SyncFlowEndpoints
             return Results.BadRequest(new { error = "Unsupported action. Use AcceptIncoming/RemoteWins or AcceptLocal/LocalWins." });
         });
 
+        endpoints.MapPost("/api/sync/entities/{id:guid}/restore", async (
+            Guid id,
+            [FromServices] IChangeLogStore changeLogStore,
+            [FromServices] IServiceProvider serviceProvider,
+            [FromServices] ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            var logger = loggerFactory.CreateLogger("SyncFlowEndpoints.Restore");
+
+            var deletedState = await changeLogStore.GetLastDeletedStateAsync(id, ct);
+            if (deletedState is null)
+            {
+                logger.LogWarning("Restore attempt for entity {Id}: no deleted state found in change log.", id);
+                return Results.NotFound(new { error = $"No deleted state found for entity {id}." });
+            }
+
+            if (!deletedState.IsDeleted)
+            {
+                logger.LogWarning("Restore attempt for entity {Id}: entity is not deleted.", id);
+                return Results.BadRequest(new { error = "Entity is not deleted." });
+            }
+
+            try
+            {
+                // Dynamically get the adapter for the entity's type
+                var adapterType = typeof(IEntityAdapter<>).MakeGenericType(
+                    Type.GetType(deletedState.TypeName) ?? throw new InvalidOperationException(
+                        $"Cannot resolve type '{deletedState.TypeName}' for restore."));
+
+                var adapter = serviceProvider.GetService(adapterType)
+                    ?? throw new InvalidOperationException(
+                        $"No IEntityAdapter<> registered for type '{deletedState.TypeName}'."); 
+
+                // Call RestoreAsync(id, payload, ct) via reflection
+                var restoreMethod = adapterType.GetMethod("RestoreAsync",
+                    new[] { typeof(Guid), typeof(byte[]), typeof(CancellationToken) })
+                    ?? throw new InvalidOperationException(
+                        $"RestoreAsync method not found on {adapterType.Name}.");
+
+                var task = (Task)restoreMethod.Invoke(adapter, new object[] { id, deletedState.PayloadUtf8, ct })!;
+                await task.ConfigureAwait(false);
+
+                logger.LogInformation("Entity {Id} ({TypeName}) successfully restored.", id, deletedState.TypeName);
+                return Results.Ok(new
+                {
+                    message = "Entity restored successfully.",
+                    entityId = id,
+                    typeName = deletedState.TypeName,
+                    restoredAt = DateTime.UtcNow
+                });
+            }
+            catch (InvalidOperationException ex)
+            {
+                logger.LogError(ex, "Restore failed for entity {Id}: {Message}", id, ex.Message);
+                return Results.Problem(
+                    ex.Message,
+                    statusCode: 400,
+                    title: "Restore Failed");
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Unexpected error during restore of entity {Id}.", id);
+                return Results.Problem(
+                    ex.Message,
+                    statusCode: 500,
+                    title: "Internal Server Error");
+            }
+        });
+
         return endpoints;
     }
 

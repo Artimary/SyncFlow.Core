@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using NotesApi.Models;
 using SyncFlow.Core.Abstractions;
@@ -142,6 +143,30 @@ public sealed class EfGenericAdapter<T> : IEntityAdapter<T>, IBatchEntityAdapter
             set.Update(entity);
         else
             set.Add(entity);
+
+        await _db.SaveChangesAsync(ct);
+    }
+
+    public async Task RestoreAsync(Guid id, byte[] payload, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+
+        var entity = JsonSerializer.Deserialize<T>(payload)
+            ?? throw new InvalidOperationException($"Failed to deserialize payload for {typeof(T).Name}.");
+
+        var idProp = typeof(T).GetProperty("Id");
+        if (idProp is null || idProp.PropertyType != typeof(Guid) || !idProp.CanWrite)
+            throw new InvalidOperationException($"{typeof(T).Name} must have a writable Guid Id property.");
+
+        idProp.SetValue(entity, id);
+
+        var existing = await _db.Set<T>()
+            .FirstOrDefaultAsync(e => EF.Property<Guid>(e, "Id") == id, ct);
+
+        if (existing is null)
+            _db.Set<T>().Add(entity);
+        else
+            _db.Entry(existing).CurrentValues.SetValues(entity);
 
         await _db.SaveChangesAsync(ct);
     }

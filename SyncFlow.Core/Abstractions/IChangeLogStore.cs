@@ -18,6 +18,8 @@ public interface IChangeLogStore
     
     Task MarkDeliveredAsync(string remoteAgentId, Guid batchId, CancellationToken ct = default);
 
-    // Added: optional cleanup of old batches (keep only last N days/entries)
+    Task<SyncEntity?> GetLastDeletedStateAsync(Guid entityId, CancellationToken ct = default);
+
+    // optional cleanup of old batches (keep only last N days/entries)
     Task<int> CleanupOlderThanAsync(DateTime olderThan, CancellationToken ct = default);
 }
