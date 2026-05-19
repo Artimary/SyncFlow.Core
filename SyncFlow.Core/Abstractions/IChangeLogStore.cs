@@ -20,6 +20,8 @@ public interface IChangeLogStore
 
     Task<SyncEntity?> GetLastDeletedStateAsync(Guid entityId, CancellationToken ct = default);
 
+    Task<SyncEntity?> RebuildEntityStateAsync(Guid entityId, DateTime asOfUtc, CancellationToken ct = default);
+
     // optional cleanup of old batches (keep only last N days/entries)
     Task<int> CleanupOlderThanAsync(DateTime olderThan, CancellationToken ct = default);
 }

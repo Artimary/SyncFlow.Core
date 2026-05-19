@@ -184,6 +184,49 @@ public sealed class FileChangeLogStore : IChangeLogStore, IAsyncDisposable
         }
     }
 
+    public async Task<SyncEntity?> RebuildEntityStateAsync(Guid entityId, DateTime asOfUtc, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            // Собираем все изменения сущности до указанного момента времени
+            var relevantChanges = new List<SyncEntity>();
+
+            foreach (var info in _batchIndex
+                         .Where(b => b.Timestamp <= asOfUtc)
+                         .OrderBy(b => b.Timestamp)
+                         .ThenBy(b => b.Id))
+            {
+                ct.ThrowIfCancellationRequested();
+
+                var batch = await LoadBatchFromDiskAsync(info, ct);
+                if (batch is null || batch.Changes.Count == 0)
+                    continue;
+
+                // Фильтруем изменения для нужной сущности
+                var entityChanges = batch.Changes
+                    .Where(x => x.Id == entityId && x.UpdatedAt <= asOfUtc)
+                    .OrderBy(x => x.UpdatedAt)
+                    .ThenBy(x => x.Version)
+                    .ToList();
+
+                relevantChanges.AddRange(entityChanges);
+            }
+
+            if (relevantChanges.Count == 0)
+                return null;
+
+            // Берём последнее состояние (самое свежее)
+            var finalState = relevantChanges[^1];
+
+            return finalState;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public async Task<int> CleanupOlderThanAsync(DateTime olderThan, CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct);
