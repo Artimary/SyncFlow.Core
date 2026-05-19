@@ -26,6 +26,9 @@ public static class SyncFlowServiceCollectionExtensions
         var eventLogPath = config["SyncFlow:EventLogPath"]
             ?? Path.Combine(syncRoot, "events.ndjson");
 
+        var pendingConflictsPath = config["SyncFlow:PendingConflictsPath"]
+            ?? Path.Combine(syncRoot, "pending_conflicts.json");
+
         var backupDir = config["SyncFlow:BackupDir"]
             ?? Path.Combine(syncRoot, "Backups");
 
@@ -39,6 +42,7 @@ public static class SyncFlowServiceCollectionExtensions
             File.WriteAllText(eventLogPath, "[]");
 
         services.AddSingleton<IChangeLogStore>(_ => new FileChangeLogStore(changeLogPath));
+        services.AddSingleton<IPendingConflictStore>(_ => new FilePendingConflictStore(pendingConflictsPath));
         services.AddSingleton<IDynamicEntityMapper, DynamicEntityMapper>();
         services.AddSingleton<ISchemaManager, SchemaRegistry>();
         services.AddSingleton<IPeerRegistry>(sp =>
@@ -102,10 +106,11 @@ public static class SyncFlowServiceCollectionExtensions
 
         public DynamicSyncEntityConflictResolver(DynamicConflictResolver inner) => _inner = inner;
 
-        public SyncEntity Resolve(SyncEntity? local, SyncEntity incoming)
+        public (SyncEntity? Result, ConflictResolutionAction Action) Resolve(SyncEntity? local, SyncEntity incoming)
         {
-            if (local is null) return incoming;
-            return _inner.Resolve(local, incoming);
+            if (local is null) return (incoming, ConflictResolutionAction.AcceptIncoming);
+            var merged = _inner.Resolve(local, incoming);
+            return (merged, ConflictResolutionAction.AutoResolved);
         }
     }
 }

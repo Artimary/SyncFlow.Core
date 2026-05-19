@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -151,6 +152,108 @@ public static class SyncFlowEndpoints
             return Results.Ok(new { message = "Peer registered." });
         });
 
+        // New: list pending conflicts
+        endpoints.MapGet("/api/sync/conflicts", async (
+            [FromServices] IPendingConflictStore pendingConflictStore,
+            CancellationToken ct) =>
+        {
+            if (pendingConflictStore is null) return Results.Ok(Array.Empty<object>());
+
+            var list = (await pendingConflictStore.GetAllAsync(ct)).ToList();
+
+            var dto = list.Select(r => new
+            {
+                r.Id,
+                r.EntityId,
+                r.TypeName,
+                Local = r.Local is null ? null : ToWire(r.Local),
+                Incoming = r.Incoming is null ? null : ToWire(r.Incoming),
+                r.CreatedAt,
+                r.UpdatedAt,
+                r.IsResolved
+            });
+
+            return Results.Ok(dto);
+        });
+
+        // New: resolve a pending conflict (AcceptIncoming / AcceptLocal)
+        endpoints.MapPost("/api/sync/conflicts/{id:guid}/resolve", async (
+            Guid id,
+            ResolveConflictRequest request,
+            [FromServices] IPendingConflictStore pendingConflictStore,
+            [FromServices] SyncEngine syncEngine,
+            [FromServices] ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            var logger = loggerFactory.CreateLogger("SyncFlowEndpoints.Conflicts");
+
+            if (pendingConflictStore is null)
+                return Results.Problem("No IPendingConflictStore registered.", statusCode: 500);
+
+            var record = await pendingConflictStore.GetByIdAsync(id, ct);
+            if (record is null) return Results.NotFound();
+
+            var actionText = (request?.Action ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(actionText))
+                return Results.BadRequest(new { error = "action is required" });
+
+            if (string.Equals(actionText, "AcceptIncoming", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(actionText, "RemoteWins", StringComparison.OrdinalIgnoreCase))
+            {
+                if (record.Incoming is null)
+                    return Results.BadRequest(new { error = "No incoming snapshot to apply." });
+
+                var batch = new ChangeBatch
+                {
+                    Id = Guid.NewGuid(),
+                    Timestamp = record.Incoming.UpdatedAt == default ? DateTime.UtcNow : record.Incoming.UpdatedAt,
+                    Changes = new List<SyncEntity> { record.Incoming with { UpdatedAt = record.Incoming.UpdatedAt } }
+                };
+
+                var applied = await syncEngine.ApplyBatchAsync(batch, ct);
+
+                record = record with
+                {
+                    IsResolved = true,
+                    ResolvedAt = DateTime.UtcNow,
+                    ResolvedBy = request?.ResolvedBy,
+                    ResolutionNote = request?.Note,
+                    UpdatedAt = DateTime.UtcNow
+                };
+
+                try { await pendingConflictStore.UpdateAsync(record, ct); } catch (Exception ex) { logger.LogError(ex, "Failed to update conflict record {Id}", id); }
+
+                return Results.Ok(new { applied, message = "Incoming applied and conflict marked resolved." });
+            }
+
+            if (string.Equals(actionText, "AcceptLocal", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(actionText, "LocalWins", StringComparison.OrdinalIgnoreCase))
+            {
+                record = record with
+                {
+                    IsResolved = true,
+                    ResolvedAt = DateTime.UtcNow,
+                    ResolvedBy = request?.ResolvedBy,
+                    ResolutionNote = request?.Note,
+                    UpdatedAt = DateTime.UtcNow
+                };
+
+                try
+                {
+                    await pendingConflictStore.UpdateAsync(record, ct);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogError(ex, "Failed to update conflict record {Id}", id);
+                    return Results.Problem("Failed to persist conflict resolution.");
+                }
+
+                return Results.Ok(new { message = "Conflict marked resolved (local wins)." });
+            }
+
+            return Results.BadRequest(new { error = "Unsupported action. Use AcceptIncoming/RemoteWins or AcceptLocal/LocalWins." });
+        });
+
         return endpoints;
     }
 
@@ -161,7 +264,8 @@ public static class SyncFlowEndpoints
         SchemaVersion = entity.SchemaVersion,
         Payload = System.Text.Encoding.UTF8.GetString(entity.PayloadUtf8),
         UpdatedAt = entity.UpdatedAt,
-        IsDeleted = entity.IsDeleted
+        IsDeleted = entity.IsDeleted,
+        Version = entity.Version
     };
 
     private static SyncEntity ToInternal(SyncEntityWire entity) => new()
@@ -171,8 +275,16 @@ public static class SyncFlowEndpoints
         SchemaVersion = entity.SchemaVersion,
         PayloadUtf8 = System.Text.Encoding.UTF8.GetBytes(entity.Payload ?? "{}"),
         UpdatedAt = entity.UpdatedAt,
-        IsDeleted = entity.IsDeleted
+        IsDeleted = entity.IsDeleted,
+        Version = entity.Version
     };
+
+    private sealed class ResolveConflictRequest
+    {
+        public string? Action { get; set; }
+        public string? ResolvedBy { get; set; }
+        public string? Note { get; set; }
+    }
 }
 
 public sealed class SyncApplyResponse

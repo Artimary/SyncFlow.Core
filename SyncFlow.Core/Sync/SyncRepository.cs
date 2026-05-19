@@ -24,6 +24,7 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
     private readonly ILogger<SyncRepository<T>>? _logger;
     private readonly IServiceProvider? _serviceProvider;
     private readonly ISchemaManager? _schemaManager;
+    private readonly IPendingConflictStore? _pendingConflictStore;
 
     private static readonly ConcurrentDictionary<Type, PropertyInfo?> IdPropertyCache = new();
 
@@ -34,7 +35,8 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
         IConflictResolver<SyncEntity>? conflictResolver = null,
         ILogger<SyncRepository<T>>? logger = null,
         IServiceProvider? serviceProvider = null,
-        ISchemaManager? schemaManager = null)
+        ISchemaManager? schemaManager = null,
+        IPendingConflictStore? pendingConflictStore = null)
     {
         _adapter = adapter;
         _batchAdapter = adapter as IBatchEntityAdapter<T>;
@@ -44,13 +46,14 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
         _logger = logger;
         _serviceProvider = serviceProvider;
         _schemaManager = schemaManager;
+        _pendingConflictStore = pendingConflictStore;
     }
 
     // ========== Single entity commands (unchanged) ==========
 
     public async Task AddAsync(T entity, CancellationToken ct = default)
     {
-        var syncEntity = ToSyncEntity(entity, DateTime.UtcNow);
+        var syncEntity = ToSyncEntity(entity, DateTime.UtcNow, version: 1);
 
         syncEntity = syncEntity with { Version = 1 };
 
@@ -73,7 +76,7 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
         if (entityList.Count == 0) return;
 
         var timestamp = DateTime.UtcNow;
-        var syncEntities = entityList.Select(e => ToSyncEntity(e, timestamp)).ToList();
+        var syncEntities = entityList.Select(e => ToSyncEntity(e, timestamp, version: 1)).ToList();
 
         await SaveChangeBatchAsync(syncEntities, ct);
 
@@ -109,8 +112,7 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
         }
 
 
-        var syncEntity = ToSyncEntity(entity, DateTime.UtcNow);
-        syncEntity = syncEntity with { Version = newVersion };
+        var syncEntity = ToSyncEntity(entity, DateTime.UtcNow, newVersion);
         await SaveChangeBatchAsync(new[] { syncEntity }, ct);
 
         try
@@ -130,7 +132,21 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
         if (entityList.Count == 0) return;
 
         var timestamp = DateTime.UtcNow;
-        var syncEntities = entityList.Select(e => ToSyncEntity(e, timestamp)).ToList();
+        var syncEntities = new List<SyncEntity>(entityList.Count);
+        foreach (var entity in entityList)        {
+            var id = GetIdFromEntity(entity);
+            long newVersion = 1;
+            try
+            {
+                var current = await _adapter.GetLastVersionAsync(id);
+                newVersion = current + 1;
+            }
+            catch
+            {
+                newVersion = 1;
+            }
+            syncEntities.Add(ToSyncEntity(entity, timestamp, newVersion));
+        }
 
         await SaveChangeBatchAsync(syncEntities, ct);
 
@@ -165,7 +181,7 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
         }
 
         var syncEntity = existing is not null
-            ? ToSyncEntity(existing, timestamp)
+            ? ToSyncEntity(existing, timestamp, newVersion)
             : new SyncEntity
             {
                 Id = id,
@@ -216,7 +232,7 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
             }
             var existing = await _adapter.GetByIdAsync(id);
             var entity = existing is not null
-                ? ToSyncEntity(existing, timestamp)
+                ? ToSyncEntity(existing, timestamp, newVersion)
                 : new SyncEntity
                 {
                     Id = id,
@@ -257,30 +273,37 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
         var list = incoming?.ToList() ?? throw new ArgumentNullException(nameof(incoming));
         if (list.Count == 0) return;
 
-        // 1. Получить все ID входящих сущностей
-        var ids = list.Select(e => e.Id).Distinct().ToList();
+        // dedupe incoming by Id: choose the most relevant incoming per id (highest Version, then newest UpdatedAt)
+        var deduped = list
+            .GroupBy(e => e.Id)
+            .Select(g => g.OrderByDescending(e => e.Version).ThenByDescending(e => e.UpdatedAt).First())
+            .ToList();
 
-        // 2. Пакетное получение существующих локальных сущностей
+        var ids = deduped.Select(e => e.Id).Distinct().ToList();
         var existingMap = await GetExistingEntitiesByIdsAsync(ids, ct);
 
-        // 3. Подготовить коллекции для массовых операций
         var toInsert = new List<T>();
         var toUpdate = new List<T>();
         var toDelete = new List<Guid>();
 
-        var targetVersion = await GetTargetVersionAsync(list[0].TypeName, ct);
+        var targetVersion = await GetTargetVersionAsync(deduped[0].TypeName, ct);
 
-        foreach (var incomingEntity in list)
+        foreach (var incomingEntity in deduped)
         {
             var existingModel = existingMap.GetValueOrDefault(incomingEntity.Id);
 
-            // Миграция схемы (если нужно)
+            // Schema migration
             var (payload, finalSchemaVersion) = await MigratePayloadIfNeeded(incomingEntity, targetVersion, ct);
-            var processedIncoming = incomingEntity with { PayloadUtf8 = payload, SchemaVersion = finalSchemaVersion };
+            var processedIncoming = incomingEntity with
+            {
+                PayloadUtf8 = payload,
+                SchemaVersion = finalSchemaVersion,
+                Version = incomingEntity.Version <= 0 ? 1 : incomingEntity.Version
+            };
 
             if (existingModel is null)
             {
-                if (processedIncoming.IsDeleted) continue; // нечего удалять
+                if (processedIncoming.IsDeleted) continue;
 
                 var newModel = JsonSerializer.Deserialize<T>(processedIncoming.PayloadUtf8)!;
                 SetIdIfNeeded(newModel, processedIncoming.Id);
@@ -288,23 +311,62 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
                 continue;
             }
 
-            // Сущность существует – разрешаем конфликт
-            var localEntity = ToSyncEntity(existingModel, processedIncoming.UpdatedAt);
-            var winner = _conflictResolver?.Resolve(localEntity, processedIncoming)
-                         ?? new LWWConflictResolver<SyncEntity>().Resolve(localEntity, processedIncoming);
+            // Existing entity: get local version from adapter (best-effort)
+            long localVersion = 0;
+            try { localVersion = await _adapter.GetVersionAsync(incomingEntity.Id, ct); } catch { localVersion = 0; }
+
+            var localEntity = ToSyncEntity(existingModel, processedIncoming.UpdatedAt, localVersion);
+
+            var resolver = _conflictResolver ?? new LWWConflictResolver<SyncEntity>();
+            var (winner, action) = resolver.Resolve(localEntity, processedIncoming);
+
+            if (action == ConflictResolutionAction.NeedsManual)
+            {
+                var conflict = new ConflictRecord
+                {
+                    EntityId = incomingEntity.Id,
+                    TypeName = incomingEntity.TypeName,
+                    Local = localEntity,
+                    Incoming = processedIncoming,
+                    CreatedAt = DateTime.UtcNow,
+                    IsResolved = false
+                };
+
+                try
+                {
+                    if (_pendingConflictStore is not null)
+                        await _pendingConflictStore.AddAsync(conflict, ct);
+                    else
+                        _logger?.LogWarning("Conflict needs manual resolution but no IPendingConflictStore registered. EntityId={Id}", incomingEntity.Id);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogError(ex, "Failed to save pending conflict for EntityId={Id}", incomingEntity.Id);
+                }
+
+                // do not apply this change
+                continue;
+            }
+
+            if (winner is null)
+                continue;
+
+            // ensure winner.Version reflects latest known
+            var resolvedVersion = Math.Max(localEntity.Version, processedIncoming.Version);
+            winner = winner with { Version = resolvedVersion };
 
             if (winner.IsDeleted)
             {
-                toDelete.Add(winner.Id);
+                if (!toDelete.Contains(winner.Id)) toDelete.Add(winner.Id);
                 continue;
             }
 
             var updatedModel = JsonSerializer.Deserialize<T>(winner.PayloadUtf8)!;
             SetIdIfNeeded(updatedModel, winner.Id);
-            toUpdate.Add(updatedModel);
+            if (!toUpdate.Any(x => GetIdFromEntity(x) == winner.Id))
+                toUpdate.Add(updatedModel);
         }
 
-        // 4. Массовое применение изменений через IBatchEntityAdapter (если доступен)
         if (_batchAdapter is not null)
         {
             if (toInsert.Count > 0)
@@ -318,7 +380,6 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
         }
         else
         {
-            // Fallback – поштучно
             foreach (var model in toInsert) await _adapter.AddAsync(model);
             foreach (var model in toUpdate) await _adapter.UpdateAsync(model);
             foreach (var id in toDelete) await _adapter.DeleteAsync(id, exists: true, ct);
@@ -448,17 +509,13 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
         return result.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal).ToList();
     }
 
-    private SyncEntity ToSyncEntity(T model, DateTime updatedAtUtc)
+    private SyncEntity ToSyncEntity(T model, DateTime updatedAtUtc, long version)
     {
-        var sw = Stopwatch.StartNew();
+        // Build SyncEntity from domain model and supplied version (synchronous)
         var id = GetOrSetId(model);
         var typeName = GetPreferredTypeName();
         var schemaVersion = _schemaManager?.GetLatestVersion(typeName) ?? 1;
         var payloadUtf8 = JsonSerializer.SerializeToUtf8Bytes(model);
-        sw.Stop();
-
-        _logger?.LogDebug("[TIMING] Serialized {TypeName} id {Id} in {ElapsedMs} ms",
-            typeName, id, sw.Elapsed.TotalMilliseconds);
 
         return new SyncEntity
         {
@@ -467,7 +524,8 @@ public sealed class SyncRepository<T> : ISyncCommandRepository<T> where T : clas
             SchemaVersion = schemaVersion,
             PayloadUtf8 = payloadUtf8,
             UpdatedAt = updatedAtUtc,
-            IsDeleted = false
+            IsDeleted = false,
+            Version = version
         };
     }
 
