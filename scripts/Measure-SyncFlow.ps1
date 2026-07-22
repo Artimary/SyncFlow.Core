@@ -10,7 +10,9 @@ param(
 
     [int]$Count = 10000,
     [int]$BatchSize = 1000,
-    [int]$TimeoutSec = 5000
+    [int]$TimeoutSec = 5000,
+    [string]$Out = $null
+
     
     # [int]$BulkLoadTimeoutSec = 300
 )
@@ -505,22 +507,31 @@ try {
         }
 
         if ($samples.Count -gt 0) {
-            $clusterSamples.Add([pscustomobject]@{
-                RunId         = $runId
-                TimestampUtc  = $TimestampUtc.ToString('o')
-                Mode          = $Mode
-                Entity        = $Entity
-                Nodes         = $Nodes
-                BatchSize     = $BatchSize
-                Count         = $Count
-                Container     = '__cluster__'
-                CpuPercent    = [math]::Round((($samples | Measure-Object CpuPercent -Sum).Sum), 2)
-                MemPercent    = [math]::Round((($samples | Measure-Object MemPercent -Sum).Sum), 2)
-                MemUsedBytes   = [int64](($samples | Measure-Object MemUsedBytes -Sum).Sum)
-                MemLimitBytes  = [int64](($samples | Measure-Object MemLimitBytes -Sum).Sum)
-                NetRxBytes    = [int64](($samples | Measure-Object NetRxBytes -Sum).Sum)
-                NetTxBytes    = [int64](($samples | Measure-Object NetTxBytes -Sum).Sum)
-            })
+            # Фильтруем только контейнеры-агенты, исключая базы данных (PostgreSQL)
+            $agentSamples = @($samples | Where-Object Role -eq 'agent')
+
+            if ($agentSamples.Count -gt 0) {
+                $agentCount = $agentSamples.Count
+                
+                $clusterSamples.Add([pscustomobject]@{
+                    RunId         = $runId
+                    TimestampUtc  = $TimestampUtc.ToString('o')
+                    Mode          = $Mode
+                    Entity        = $Entity
+                    Nodes         = $Nodes
+                    BatchSize     = $BatchSize
+                    Count         = $Count
+                    Container     = '__cluster__'
+                    
+                    # Делим Sum на $agentCount для получения среднего на 1 контейнер
+                    CpuPercent    = [math]::Round((($agentSamples | Measure-Object CpuPercent -Sum).Sum / $agentCount), 2)
+                    MemPercent    = [math]::Round((($agentSamples | Measure-Object MemPercent -Sum).Sum / $agentCount), 2)
+                    MemUsedBytes  = [int64](($agentSamples | Measure-Object MemUsedBytes -Sum).Sum / $agentCount)
+                    MemLimitBytes = [int64](($agentSamples | Measure-Object MemLimitBytes -Sum).Sum / $agentCount)
+                    NetRxBytes    = [int64](($agentSamples | Measure-Object NetRxBytes -Sum).Sum / $agentCount)
+                    NetTxBytes    = [int64](($agentSamples | Measure-Object NetTxBytes -Sum).Sum / $agentCount)
+                })
+            }
         }
     }
 
@@ -725,10 +736,10 @@ try {
             NodeIndex      = $samples[0].NodeIndex
             AvgCpuPercent  = $avgCpu
             PeakCpuPercent = $peakCpu
-            AvgMemMiB      = [math]::Round($avgMemBytes / 1MB, 2)
-            PeakMemMiB     = [math]::Round($peakMemBytes / 1MB, 2)
-            NetRxDeltaMiB   = [math]::Round(($last.NetRxBytes - $first.NetRxBytes) / 1MB, 2)
-            NetTxDeltaMiB   = [math]::Round(($last.NetTxBytes - $first.NetTxBytes) / 1MB, 2)
+            AvgMemMB      = [math]::Round($avgMemBytes / 1MB, 2)
+            PeakMemMB     = [math]::Round($peakMemBytes / 1MB, 2)
+            NetRxDeltaMB   = [math]::Round(($last.NetRxBytes - $first.NetRxBytes) / 1MB, 2)
+            NetTxDeltaMB   = [math]::Round(($last.NetTxBytes - $first.NetTxBytes) / 1MB, 2)
             SampleCount    = $samples.Count
         }
     }
@@ -755,18 +766,18 @@ try {
         BatchSize               = $BatchSize
         WarmupCount             = $warmupCount
         LogicalCores            = $logicalCores
-        HostMemoryMiB           = [math]::Round($hostMemoryBytes / 1MB, 2)
+        HostMemoryMB           = [math]::Round($hostMemoryBytes / 1MB, 2)
         MarkerId                = $markerId.ToString()
         LoadCompleted           = $loadCompleted
         Replicated              = $replicated
         ElapsedMs               = $sw.ElapsedMilliseconds
         ClusterAvgCpuPercent    = $clusterAvgCpu
         ClusterPeakCpuPercent   = $clusterPeakCpu
-        ClusterAvgMemMiB        = $clusterAvgMemMiB
-        ClusterPeakMemMiB       = $clusterPeakMemMiB
-        ClusterNetRxDeltaMiB    = [math]::Round($clusterNetRxDeltaBytes / 1MB, 2)
-        ClusterNetTxDeltaMiB    = [math]::Round($clusterNetTxDeltaBytes / 1MB, 2)
-        ClusterNetDeltaMiB      = [math]::Round($clusterNetDeltaBytes / 1MB, 2)
+        ClusterAvgMemMB        = $clusterAvgMemMiB
+        ClusterPeakMemMB       = $clusterPeakMemMiB
+        ClusterNetRxDeltaMB    = [math]::Round($clusterNetRxDeltaBytes / 1MB, 2)
+        ClusterNetTxDeltaMB    = [math]::Round($clusterNetTxDeltaBytes / 1MB, 2)
+        ClusterNetDeltaMB      = [math]::Round($clusterNetDeltaBytes / 1MB, 2)
         HostCpuAvgPercentApprox = $hostCpuAvgPercentApprox
         HostCpuPeakPercentApprox = $hostCpuPeakPercentApprox
         HostMemPeakPercentApprox = $hostMemPeakPercentApprox
@@ -784,7 +795,7 @@ try {
     $summary | Export-Csv -NoTypeInformation -Encoding UTF8 -Path $summaryCsv
 
     Write-Host ""
-    $summary | Select-Object RunId, Mode, Entity, Nodes, Count, BatchSize, ElapsedMs, Replicated, LoadCompleted, ClusterAvgCpuPercent, ClusterPeakCpuPercent, ClusterPeakMemMiB, ClusterNetDeltaMiB, HostCpuPeakPercentApprox, HostMemPeakPercentApprox, MarkerId |
+    $summary | Select-Object RunId, Mode, Entity, Nodes, Count, BatchSize, ElapsedMs, Replicated, LoadCompleted, ClusterAvgCpuPercent, ClusterPeakCpuPercent, ClusterPeakMemMB, ClusterNetDeltaMB, HostCpuPeakPercentApprox, HostMemPeakPercentApprox, MarkerId |
         Format-Table -AutoSize
 
     if ($agentSummaries) {
@@ -792,6 +803,24 @@ try {
         Write-Host "Agent summary:"
         $agentSummaries | Sort-Object NodeIndex, Container |
             Format-Table -AutoSize
+    }
+
+    if ($Out) {
+        $clusterNetTxDeltaMB = [math]::Round($clusterNetTxDeltaBytes / 1MB, 2)
+        $summaryOut = [pscustomobject]@{
+            system       = if ($Mode -eq 'sync') { 'SyncFlow.Core' } else { 'Baseline' }
+            batchSize    = $BatchSize
+            runs         = 1
+            avgElapsedMs = $sw.ElapsedMilliseconds
+            avgCpuPct    = $clusterAvgCpu
+            avgMemMb     = $clusterAvgMemMiB
+            avgNetTxMb   = $clusterNetTxDeltaMB
+            notes        = ""
+        }
+        $json = $summaryOut | ConvertTo-Json
+        $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+        [System.IO.File]::WriteAllText($Out, $json, $utf8NoBom)
+        Write-Host "Exported JSON summary to $Out"
     }
 
     Write-Host ""

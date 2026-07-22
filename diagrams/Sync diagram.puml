@@ -6,42 +6,25 @@ skinparam noteBorderColor #CDCD00
 participant "Agent A" as A
 participant "Agent B" as B
 
-' -- 1. TRANSPORT PHASE --
-== Обмен "бранчами" ==
-
-A -> B: 1. Push Changes (ChangeBatch A)
+' ---- Pull: A получает изменения от B ----
+A -> B: 1. Pull Changes (since cursor)
 activate B
-    B -> B: Save to Incoming Log
-B --> A: OK (Received)
+    B --> A: ChangeBatch (новые изменения)
 deactivate B
 
-B -> A: 2. Push Changes (ChangeBatch B)
 activate A
-    A -> A: Save to Incoming Log
-A --> B: OK (Received)
+    ' note right of A: Проверка идемпотентности\n(HasAppliedAsync)
+    A -> A: 2. ApplyBatchAsync\n(загрузка локальных версий,\nразрешение конфликтов,\nобновление БД)
+    A -> A: 3. Сохраняет batch в IChangeLogStore\nи обновляет курсор
 deactivate A
 
-' -- 2. INTEGRATION PHASE --
-== Локальное слияние ==
-
-par Parallel Local Processing
-    group На стороне Agent A
-        A -> A: Fetch Pending Changes
-        loop Для каждой сущности
-            A -> A: Load Local Head
-            A -> A: Resolve Conflict (LWW)
-            A -> A: Merge & Update
-        end
-    end
-
-    group На стороне Agent B
-        B -> B: Fetch Pending Changes
-        loop Для каждой сущности
-            B -> B: Load Local Head
-            B -> B: Resolve Conflict (LWW)
-            B -> B: Merge & Update
-        end
-    end
-end
+' ---- Push: A отправляет свои изменения B ----
+A -> B: 4. Push Changes (свой ChangeBatch)
+activate B
+    ' note right of B: Проверка идемпотентности
+    B -> B: 5. ApplyBatchAsync + разрешение конфликтов
+    B -> B: 6. Сохраняет batch и обновляет курсор
+    B --> A: OK
+deactivate B
 
 @enduml

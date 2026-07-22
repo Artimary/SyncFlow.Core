@@ -1,20 +1,29 @@
 @startuml syncflow-containers
 !include <C4/C4_Container>
 
-' left to right direction
+left to right direction
 
 Person(end_user, "Пользователь", "Взаимодействует с клиентским приложением")
 
 Container_Boundary(agent_boundary, "Агент (устройство / процесс)") {
-    Container(app, "Клиентское приложение", "Бизнес‑логика и пользовательский интерфейс")
-    Container(lib, "Core Library")
-    ContainerDb(local_store, "Локальное хранилище")
+    Container(app, "Клиентское приложение", "Бизнес‑логика, пользовательский интерфейс, реализует IEntityAdapter<T>")
+    Container(lib, "SyncFlow.Core", "Управление синхронизацией, журнал изменений, разрешение конфликтов")
+    ContainerDb(local_store, "Локальное хранилище", "Реляционная БД, NoSQL или файлы")
 }
 
 System_Ext(peer_agent, "Другой агент", "Удалённый экземпляр приложения с собственной копией данных")
 
+' Пользователь работает с приложением
 Rel(end_user, app, "Использует", "UI")
-Rel(app, lib, "Вызывает API библиотеки")
-Rel(lib, local_store, "Читает/пишет сущности и метаданные")
-Rel(lib, peer_agent, "Синхронизирует изменения")
+
+' Приложение вызывает библиотеку для команд и запросов
+Rel(app, lib, "Вызывает API")
+
+' Библиотека через адаптер, который предоставляет приложение, обращается к БД
+Rel(lib, app, "Запрашивает доступ к данным")
+Rel(app, local_store, "Читает/пишет сущности через ORM / драйвер")
+
+' Библиотека синхронизируется с другими агентами напрямую
+Rel(lib, peer_agent, "Синхронизирует изменения (Pull/Push)")
+
 @enduml

@@ -11,3 +11,4 @@ old-docker-compose.yml
 */artifacts
 */results
 */Migrations
+bench/

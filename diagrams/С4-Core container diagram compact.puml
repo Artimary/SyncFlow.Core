@@ -1,0 +1,121 @@
+@startuml sync-flow-change-mechanism
+' Компактная диаграмма: Механизм фиксации и передачи изменений
+
+allowmixing
+!include <C4/C4_Component>
+
+skinparam nodesep 40
+skinparam ranksep 50
+' title SyncFlow Core – Фиксация и передача изменений
+
+Container_Boundary(sync_core, "SyncFlow.Core") {
+
+    ' ----- Основные модели -----
+    class "SyncEntity" as Entity {
+        + Id: Guid
+        + TypeName: string
+        + SchemaVersion: int
+        + PayloadUtf8: byte[]
+        + UpdatedAt: DateTime
+        + IsDeleted: bool
+        + Version: long
+    }
+
+    class "ChangeBatch" as Batch {
+        + Id: Guid
+        + Timestamp: DateTime
+        + Changes: List<SyncEntity>
+    }
+
+    class "SyncCursor" as Cursor {
+        + LastSyncTime: DateTime
+        + LastOperationId: Guid?
+    }
+
+    ' ----- Фиксация изменений (Command side) -----
+    interface "ISyncCommandRepository<T>" as ICmd {
+        + AddAsync(entity)
+        + UpdateAsync(entity)
+        + DeleteAsync(id)
+    }
+
+    class "SyncRepository<T>" as CmdRepo {
+        - _changeLogStore: IChangeLogStore
+        - _conflictResolver: IConflictResolver
+        - _adapter: IEntityAdapter<T>
+        + ApplyIncomingBatchAsync(incoming)
+    }
+
+    ' ----- Журнал изменений -----
+    interface "IChangeLogStore" as ILog {
+        + SaveBatchAsync(batch)
+        + GetChangesSinceAsync(agentId, since, max)
+        + GetCursorAsync(remoteAgentId)
+        + SetCursorAsync(remoteAgentId, cursor)
+        + HasAppliedAsync(batchId)
+        + MarkDeliveredAsync(remoteAgentId, batchId)
+    }
+
+    class "FileChangeLogStore" as FileLog {
+        - _batchesDir: string
+        - _batchIndex: List<BatchInfo>
+        + SaveBatchAsync(batch)
+    }
+
+    ' ----- Транспорт -----
+    interface "ISyncTransport" as ITrans {
+        + PullAsync(peer, since, limit) : ChangeBatch
+        + PushAsync(peer, batch) : bool
+    }
+
+    class "HttpTransport" as HttpTrans {
+        - _httpClient: HttpClient
+        + PullAsync(...)
+        + PushAsync(...)
+    }
+
+    ' ----- Оркестрация синхронизации -----
+    class "SyncEngine" as Engine {
+        - _log: IChangeLogStore
+        - _transport: ISyncTransport
+        - _agentId: string
+        + PullAndApplyAsync(peer)
+        + PushAsync(peer)
+        + ApplyBatchAsync(batch)
+    }
+
+    ' ----- Конфликты (упрощённо) -----
+    interface "IConflictResolver<T>" as IConflict {
+        + Resolve(local, incoming)
+    }
+
+    ' ----- Связи -----
+    ICmd <|.. CmdRepo
+    ILog <|.. FileLog
+    ITrans <|.. HttpTrans
+
+    CmdRepo --> ILog : "сохраняет локальные изменения"
+    CmdRepo --> IConflict : "разрешает конфликты"
+
+    Engine --> ILog : "читает/записывает батчи, курсоры"
+    Engine --> ITrans : "отправляет/получает батчи"
+    Engine ..> CmdRepo : "вызывает ApplyIncomingBatchAsync"
+
+    ILog ..> Batch
+    ILog ..> Cursor
+    ITrans ..> Batch
+    CmdRepo ..> Entity
+}
+
+' ----- Внешние системы (контекст) -----
+Container(app_layer, "Приложение", "Бизнес-логика")
+ContainerDb(storage, "Хранилище", "БД")
+Container(remote, "Удалённый агент", "HTTP Peer")
+
+app_layer --> ICmd : "Add/Update/Delete"
+app_layer --> Engine : "Pull/Push"
+
+ICmd --> storage : "через IEntityAdapter<T>"
+HttpTrans --> remote : "HTTP-запросы /api/sync/"
+
+@enduml

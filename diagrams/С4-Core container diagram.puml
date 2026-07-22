@@ -1,132 +1,267 @@
-@startuml sync-flow-code
-' Директива для смешивания C4 и UML классов
+@startuml sync-flow-core-architecture
+' Директива для смешивания C4 и UML
 allowmixing
 
 !include <C4/C4_Component>
 
-
-' LAYOUT_LEFT_RIGHT()      ' для C4-элементов
-' left to right direction  ' для UML-части
+' Настройки отображения
 skinparam nodesep 60
 skinparam ranksep 80
 scale max 3600 width
-scale max 500 height
 
+title SyncFlow Core Architecture (реализация)
 
-' title Code - SyncFlow Core Architecture
+' ===== Контейнер библиотеки =====
+Container_Boundary(sync_core, "SyncFlow.Core") {
 
-' Контейнер библиотеки SyncFlow.Core
-Container_Boundary(sync_core, "Core") {
-
-    ' --- Interfaces ---
-
-    interface "ISyncTransport" as ITrans {
-        + SendBatchAsync(ChangeBatch batch)
-        + GetChangesAsync(SyncCursor cursor)
-    }
-
-    interface "IConflictResolver" as IResolver {
-        + Resolve(SyncEntity local, SyncEntity remote) : ResolutionResult
-    }
-
-    interface "IDataProvider" as IData {
-        + GetEntityAsync(Guid id)
-        + SaveEntityAsync(SyncEntity entity)
-        + DeleteEntityAsync(Guid id)
-    }
-    
-    ' interface "IChangeLogStore" as ILogStore {
-    '     + SaveChange(ChangeOperation op)
-    '     + GetPendingChanges(long sinceVersion)
-    ' }
-
-    ' --- Classes ---
-
+    ' ---------- Уровень оркестрации ----------
     class "SyncEngine" as Engine {
+        - _log: IChangeLogStore
         - _transport: ISyncTransport
-        - _provider: IDataProvider
-        - _resolver: IConflictResolver
-        + SyncAsync()
-        + ProcessIncomingBatch(ChangeBatch batch)
+        - _agentId: string
+        - _serviceProvider: IServiceProvider
+        + PullAndApplyAsync(peer, ct)
+        + PushAsync(peer, ct)
+        + ApplyBatchAsync(batch, ct)
     }
 
-    class "ChangeTracker" as Tracker {
-        - _logStore: IChangeLogStore
-        + TrackChange(SyncEntity entity, ChangeType type)
-        + GetBatchForSync() : ChangeBatch
+    class "P2PBackgroundSyncWorker" as BgWorker {
+        + ExecuteAsync(ct)
+        - SyncPeerWithRetry(engine, peer)
     }
 
-    class "LWWConflictResolver" as LWW {
-        ' Last Write Wins
-        + Resolve(SyncEntity local, SyncEntity remote)
+    interface "IPeerRegistry" as IPeerReg {
+        + GetActivePeers()
+        + RegisterPeer(peer)
+        + UnregisterPeer(peer)
+    }
+
+    class "PeerRegistry" as PeerReg {
+        - _peers: ConcurrentDictionary
+        + GetActivePeers()
+        + RegisterPeer(peer)
+    }
+
+    ' ---------- CQRS: команды и запросы ----------
+    interface "ISyncCommandRepository<T>" as ICmdRepo {
+        + AddAsync(entity, ct)
+        + UpdateAsync(entity, ct)
+        + DeleteAsync(id, ct)
+        + ApplyIncomingBatchAsync(incoming, ct)
+    }
+
+    interface "ISyncReadRepository<T>" as IReadRepo {
+        + GetByIdAsync(id, ct)
+        + GetAllAsync(ct)
+    }
+
+    class "SyncRepository<T>" as CmdRepo {
+        - _adapter: IEntityAdapter<T>
+        - _batchAdapter: IBatchEntityAdapter<T>?
+        - _changeLogStore: IChangeLogStore
+        - _conflictResolver: IConflictResolver<SyncEntity>?
+        - _schemaManager: ISchemaManager?
+        + ApplyIncomingBatchAsync(incoming, ct)
+    }
+
+    class "SyncReadRepository<T>" as ReadRepo {
+        - _adapter: IEntityAdapter<T>
+        + GetByIdAsync(id, ct)
+        + GetAllAsync(ct)
+    }
+
+    ' ---------- Абстракция доступа к данным ----------
+    interface "IEntityAdapter<T>" as IAdapter {
+        + GetByIdAsync(id)
+        + GetByIdsAsync(ids, ct)
+        + GetAllAsync()
+        + AddAsync(entity)
+        + UpdateAsync(entity)
+        + DeleteAsync(id, exists, ct)
+        + GetVersionAsync(id, ct)
+    }
+
+    interface "IBatchEntityAdapter<T>" as IBatchAdapter {
+        + AddRangeAsync(entities, ct)
+        + UpdateRangeAsync(entities, ct)
+        + DeleteRangeAsync(ids, ct)
+        + SaveChangesAsync(ct)
+    }
+
+    ' ---------- Транспорт ----------
+    interface "ISyncTransport" as ITrans {
+        + PullAsync(peer, since, limit, ct): ChangeBatch?
+        + PushAsync(peer, batch, ct): bool
+        + GetSchemaAsync(peer, typeName, version, ct): SchemaDefinition?
     }
 
     class "HttpTransport" as HttpTrans {
-        - _httpClient: HttpClient
-        + SendBatchAsync(ChangeBatch batch)
+        - _http: HttpClient
+        + PullAsync(...)
+        + PushAsync(...)
     }
-    
 
+    ' ---------- Журнал изменений ----------
+    interface "IChangeLogStore" as ILog {
+        + SaveBatchAsync(batch, ct)
+        + GetChangesSinceAsync(agentId, since, maxChanges, ct)
+        + GetCursorAsync(remoteAgentId, ct)
+        + SetCursorAsync(remoteAgentId, cursor, ct)
+        + HasAppliedAsync(batchId, ct)
+        + MarkDeliveredAsync(remoteAgentId, batchId, ct)
+        + GetLastDeletedStateAsync(entityId, ct)
+    }
 
-    ' --- Models (Entities) ---
+    class "FileChangeLogStore" as FileLog {
+        - _batchesDir: string
+        - _batchIndex: List<BatchInfo>
+        + SaveBatchAsync(batch, ct)
+    }
 
+    ' ---------- Разрешение конфликтов ----------
+    interface "IConflictResolver<T>" as IConflict {
+        + Resolve(local, incoming): (T? Result, ConflictResolutionAction)
+    }
+
+    class "LWWConflictResolver<T>" as LWW {
+        + Resolve(local, incoming)
+    }
+
+    class "DynamicConflictResolver" as Dynamic {
+        - _migrations: SchemaMigrationManager
+        + Resolve(local, incoming): SyncEntity
+    }
+
+    interface "IPendingConflictStore" as IPending {
+        + AddAsync(record, ct)
+        + UpdateAsync(record, ct)
+        + GetByIdAsync(id, ct)
+        + GetAllAsync(ct)
+    }
+
+    class "FilePendingConflictStore" as FilePending {
+        - _store: Dictionary<Guid, ConflictRecord>
+        + AddAsync(record, ct)
+    }
+
+    ' ---------- Управление динамическими схемами ----------
+    interface "ISchemaManager" as ISchema {
+        + Register<T>(version, typeName): SchemaDefinition
+        + Register(definition)
+        + Get(typeName, version): SchemaDefinition?
+        + GetLatestVersion(typeName): int?
+        + TryValidate(typeName, version, payload, out errors): bool
+    }
+
+    class "SchemaRegistry" as SchemaReg {
+        - _schemas: ConcurrentDictionary
+        + Register<T>(...)
+    }
+
+    interface "IDynamicEntityMapper" as IMapper {
+        + ToSyncEntity(typeName, schemaVersion, model, id, updatedAt)
+        + ToJsonObject(entity): JsonObject
+        + ToModel<T>(entity): T
+    }
+
+    class "DynamicEntityMapper" as Mapper {
+        + ToSyncEntity(...)
+    }
+
+    class "SchemaMigrationManager" as MigrationMgr {
+        - _steps: ConcurrentDictionary
+        + RegisterStep(typeName, fromVersion, migrate)
+        + Upgrade(typeName, fromVersion, toVersion, payload): JsonObject
+    }
+
+    ' ---------- Модели данных (UML) ----------
     class "SyncEntity" as EntityModel {
         + Guid Id
-        + long Version
-        + long Timestamp
-        + string PayloadJson
+        + string TypeName
+        + int SchemaVersion
+        + byte[] PayloadUtf8
+        + DateTime UpdatedAt
         + bool IsDeleted
+        + long Version
     }
-    
+
     class "ChangeBatch" as BatchModel {
-        + Guid BatchId
-        + List<ChangeOperation> Changes
-        + SyncCursor Cursor
+        + Guid Id
+        + DateTime Timestamp
+        + List<SyncEntity> Changes
     }
 
-    ' --- Relationships (Implementation) ---
-    ITrans <|-- HttpTrans
-    IResolver <|-- LWW
-    ' ILogStore <|-- FileStore
+    class "SyncCursor" as CursorModel {
+        + DateTime LastSyncTime
+        + Guid? LastOperationId
+    }
 
-    ' --- Interactions ---
-    
-    ' SyncEngine orchestrates the flow
-    Engine --> ITrans : "отправляет/получает изменения"
-    Engine --> IData : "применяет обновления"
-    Engine --> IResolver : "разрешает конфликты"
-    
-    ' Conflict Resolver strategy
-    LWW .> EntityModel : "сравнивает метки времени"
-    
-    ' Change Tracking flow
-    ' Tracker --> ILogStore : "сохраняет историю"
-    Tracker ..> BatchModel : "формирует пакет изменений"
-    
-    ' Connection between Engine and Tracker is usually via data or interface
-    Engine ..> Tracker : "запрашивает ожидающие изменения"
-    
-    ' Models usage
-    IData .> EntityModel : "управляет сущностями"
-    ITrans ..> BatchModel : "передаёт пакет изменений"
+    ' ========== Связи (relationships) ==========
+
+    ' Оркестрация
+    Engine --> ILog : использует
+    Engine --> ITrans : использует
+    BgWorker --> Engine : вызывает
+    BgWorker --> IPeerReg : читает список пиров
+    IPeerReg <|.. PeerReg
+
+    ' CQRS
+    ICmdRepo <|.. CmdRepo
+    IReadRepo <|.. ReadRepo
+    CmdRepo --> IAdapter : использует
+    CmdRepo --> IBatchAdapter : использует (опционально)
+    CmdRepo --> ILog : сохраняет изменения
+    CmdRepo --> IConflict : разрешает конфликты
+    CmdRepo --> ISchema : валидация/миграция
+    CmdRepo --> IPending : сохраняет неразрешённые
+    ReadRepo --> IAdapter : читает напрямую
+
+    ' Транспорт
+    ITrans <|.. HttpTrans
+    HttpTrans ..> BatchModel : сериализует
+
+    ' Журнал изменений
+    ILog <|.. FileLog
+    FileLog ..> BatchModel : хранит на диске
+    FileLog ..> CursorModel : хранит курсоры
+
+    ' Конфликты
+    IConflict <|.. LWW
+    IConflict <|.. Dynamic : (адаптер DynamicSyncEntityConflictResolver)
+    Dynamic --> MigrationMgr : использует для миграции
+    IPending <|.. FilePending
+    FilePending ..> "ConflictRecord" : хранит
+
+    ' Динамические схемы
+    ISchema <|.. SchemaReg
+    IMapper <|.. Mapper
+    MigrationMgr --> ISchema : получает версии (опционально)
+
+    ' Модели данных используются всеми
+    ILog ..> BatchModel
+    ITrans ..> BatchModel
+    IConflict ..> EntityModel
+    IAdapter ..> EntityModel
+    ICmdRepo ..> EntityModel
+    IReadRepo ..> EntityModel
+    ISchema ..> EntityModel
+    IMapper ..> EntityModel
 }
 
-' --- External Systems (Context) ---
+' ===== Внешние системы (контекст) =====
+Container(ui_layer, "Application Layer", "Бизнес-логика", "Вызывает SyncRepository / SyncReadRepository")
+ContainerDb(storage_layer, "Storage Layer", "PostgreSQL / SQLite / In-Memory", "Реализует IEntityAdapter<T>")
+Container(network_node, "Remote Agent", "HTTP Peer", "Другой экземпляр приложения")
 
-Container(ui_layer, "UI / App Layer")
-ContainerDb(storage_layer, "Storage Layer", "SQL / SQLite / JSON")
-Container(network_node, "Remote Node", "Agent", "Another device or server")
+' Внешние связи
+ui_layer --> ICmdRepo : "команды (Add/Update/Delete)"
+ui_layer --> IReadRepo : "запросы (GetById/GetAll)"
+ui_layer --> Engine : "запуск синхронизации"
+ui_layer --> BgWorker : "автоматический фон (HostedService)"
 
-' --- External Relationships ---
+IAdapter --> storage_layer : "реализуется приложением"
+IBatchAdapter --> storage_layer : "опционально"
 
-ui_layer --> Tracker : "вызов методов сохранения/отслеживания"
-ui_layer --> Engine : "запускает синхронизацию"
-
-' Data Provider abstracts the actual storage
-IData --> storage_layer : "чтение/запись"
-' FileStore --> storage_layer : "дописывает журнал"
-
-' Network communication
-HttpTrans --> network_node : "обмен по HTTP/REST"
+HttpTrans --> network_node : "HTTP-запросы к /api/sync/..."
 
 @enduml

@@ -131,7 +131,7 @@ public class ResidentInsertBench
 
         services.AddScoped<IEntityAdapter<Resident>, EfGenericAdapter<Resident>>();
         services.AddScoped<IConflictResolver<SyncEntity>, LWWConflictResolver<SyncEntity>>();
-        services.AddScoped(typeof(ISyncRepository<>), typeof(SyncRepository<>));
+        services.AddScoped(typeof(ISyncCommandRepository<>), typeof(SyncRepository<>));
         services.AddScoped<IResidentService, SyncResidentService>();
 
         return services.BuildServiceProvider(validateScopes: true);

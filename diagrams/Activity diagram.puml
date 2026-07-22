@@ -1,30 +1,28 @@
 @startuml
-
-|Client App|
+|Клиент|
 start
-:Формирует типизированную модель\nили LINQ-запрос;
+:Выполнить операцию с данными;
 
-if (Операция?) then (Сохранение/обновление)
-  |Dynamic Model Management|
-  :SchemaRegistry\nпроверка схемы;
-  :DynamicEntityMapper\nmodel -> storage DTO;
-  |Storage Layer|
-  :IEntityAdapter.Save();
-  :Local Storage\n(SQL/SQLite/JSON);
-  |Dynamic Model Management|
-  :ChangeTracker\nфиксирует изменение;
-else (Чтение/запрос)
-  |Dynamic Model Management|
-  :LINQ Provider\nразбор выражения;
-  :DynamicEntityMapper\nLINQ -> storage query;
-  |Storage Layer|
-  :IEntityAdapter.Query();
-  :Local Storage\nвыполнение запроса;
-  |Dynamic Model Management|
-  :DynamicEntityMapper\nstorage -> model;
+if (Тип операции?) then (Изменение:\nдобавить\nизменить\nудалить)
+  |Библиотека синхронизации|
+  :Присвоить новую версию записи;
+  :Сохранить запись в журнал изменений;
+  |Библиотека синхронизации|
+  :Передать запрос адаптеру; 
+  |Адаптер хранилища|
+  :Выполнить команду в базе данных;
+  |Библиотека синхронизации|
+  :Обновить курсор синхронизации;
+  |Клиент|
+  :Вернуть статус успеха;
+else (Чтение)
+  |Библиотека синхронизации|
+  :Передать запрос адаптеру;
+  |Адаптер хранилища|
+  :Загрузить данные из БД;
+  |Клиент|
+  :Вернуть объекты данных;
 endif
 
-|Client App|
-:Возврат типизированного результата;
 stop
 @enduml
